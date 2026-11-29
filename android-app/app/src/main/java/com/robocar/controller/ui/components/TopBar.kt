@@ -214,6 +214,8 @@ fun RobocarTopBar(
                         }
                         Text(
                             text = when {
+                                isConnected && state.isRobocarV2Mode && state.isProtocolReady -> "V2 READY"
+                                isConnected && state.isRobocarV2Mode -> if (isVi) "Đợi V2" else "V2 WAIT"
                                 isConnected -> if (isVi) "Đã BT" else "BT On"
                                 isConnecting -> "..."
                                 else -> if (isVi) "Chưa BT" else "No BT"
