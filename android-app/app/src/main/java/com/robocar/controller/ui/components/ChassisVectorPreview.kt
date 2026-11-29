@@ -138,12 +138,12 @@ fun RoadSimulationCard(
     )
     val shiftX by animateFloatAsState(
         targetValue = if (isTurningLeft) -10f else if (isTurningRight) 10f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "carShiftX"
     )
     val shiftY by animateFloatAsState(
         targetValue = if (isForward) -4f else if (isReverse) 4f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "carShiftY"
     )
     val headlightAlpha by animateFloatAsState(
@@ -161,7 +161,7 @@ fun RoadSimulationCard(
     )
     val rightWheel by animateColorAsState(
         targetValue = rightWheelTarget,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 220),
         label = "rightWheelColor"
     )
 
