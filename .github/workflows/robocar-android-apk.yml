@@ -56,18 +56,19 @@ jobs:
           set -o pipefail
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Generate missing Gradle Wrapper JAR
+      - name: Verify standalone Gradle wrapper configuration
         working-directory: android-app
         run: |
-          gradle wrapper --gradle-version 8.10.2 --distribution-type bin
-          chmod +x gradlew
-          test -s gradle/wrapper/gradle-wrapper.jar
-          ./gradlew --version
+          test -s gradle/wrapper/gradle-wrapper.properties
+          grep -F "gradle-8.10.2-bin.zip" gradle/wrapper/gradle-wrapper.properties
+          test -s gradlew
+          test -s gradlew.bat
 
       - name: Run unit tests and assemble APK
         working-directory: android-app
         run: |
-          ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
+          gradle --no-daemon --version
+          gradle --no-daemon clean testDebugUnitTest assembleDebug
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
