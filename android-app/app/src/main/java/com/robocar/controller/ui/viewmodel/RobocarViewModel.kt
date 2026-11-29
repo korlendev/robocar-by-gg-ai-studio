@@ -19,6 +19,7 @@ import com.robocar.controller.domain.model.LogCategory
 import com.robocar.controller.domain.model.LogEntry
 import com.robocar.controller.domain.model.SpeedProfile
 import com.robocar.controller.protocol.InboundMessage
+import com.robocar.controller.protocol.LegacyFirmwareCommandAdapter
 import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
@@ -29,6 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 data class RobocarUiState(
@@ -57,7 +60,7 @@ class RobocarViewModel(
             isMockMode = transport.isMock,
             diagnostics = DiagnosticMetrics(
                 transportName = transport.transportName,
-                protocolLabel = codec.label
+                protocolLabel = if (transport.isMock) codec.label else LegacyFirmwareCommandAdapter.LABEL
             )
         )
     )
@@ -66,6 +69,9 @@ class RobocarViewModel(
     private var sequence = 0
     private var motorTestJob: Job? = null
     private var lastLoggedCommand = DifferentialCommand(0, 0)
+    private val transportWriteMutex = Mutex()
+    private var lastLegacyCommandRequested: Char? = null
+    private var legacyCommandRequestId = 0L
 
     init {
         appendLog(
@@ -116,41 +122,40 @@ class RobocarViewModel(
                         command = DifferentialCommand(0, 0),
                         isEmergencyStopped = false,
                         diagnostics = it.diagnostics.copy(
-                            watchdogState = if (transport.isMock) "SIMULATED" else "ARMED",
-                            firmwareLabel = if (transport.isMock) "Simulated Demo Target" else "Negotiating..."
+                            watchdogState = if (transport.isMock) "SIMULATED" else "NOT SUPPORTED",
+                            firmwareLabel = if (transport.isMock) "Simulated Demo Target" else "Legacy RC Man · PWM 150"
                         )
                     )
                 }
                 appendLog(
                     LogCategory.LINK,
-                    if (transport.isMock) {
-                        "Simulated demo link active: ${event.device?.name ?: "DEMO"}"
-                    } else {
-                        "Connected to ${event.device?.name ?: "HC-05"}"
-                    },
-                    event.reason
+                    if (transport.isMock) "Simulated demo link active: ${event.device?.name ?: "DEMO"}"
+                    else "HC-05 connected · legacy command mode",
+                    if (transport.isMock) event.reason
+                    else "SPP 9600 baud. No motion command on connect; initial S only. Legacy PWM fixed at 150."
                 )
-                sendFrame(codec.encode(OutboundIntent.Handshake(codec.protocolVersion)))
+                if (transport.isMock) {
+                    sendFrame(codec.encode(OutboundIntent.Handshake(codec.protocolVersion)))
+                } else {
+                    lastLegacyCommandRequested = null
+                    sendLegacyCommand('S', force = true)
+                }
             }
             ConnectionState.CONNECTING -> {
+                lastLegacyCommandRequested = null
                 _uiState.update {
-                    it.copy(
-                        connectionState = ConnectionState.CONNECTING,
-                        connectedDevice = event.device
-                    )
+                    it.copy(connectionState = ConnectionState.CONNECTING, connectedDevice = event.device)
                 }
                 appendLog(
                     LogCategory.LINK,
-                    if (transport.isMock) {
-                        "Starting simulated link: ${event.device?.name}"
-                    } else {
-                        "Connecting to ${event.device?.name}"
-                    },
+                    if (transport.isMock) "Starting simulated link: ${event.device?.name}"
+                    else "Connecting to ${event.device?.name}",
                     event.reason
                 )
             }
             ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
                 motorTestJob?.cancel()
+                lastLegacyCommandRequested = null
                 _uiState.update {
                     it.copy(
                         connectionState = event.state,
@@ -160,15 +165,18 @@ class RobocarViewModel(
                         command = DifferentialCommand(0, 0),
                         activeMotorTest = null,
                         diagnostics = it.diagnostics.copy(
-                            watchdogState = "STANDBY",
-                            firmwareLabel = if (transport.isMock) "Mock Standby" else "Awaiting handshake"
+                            watchdogState = if (transport.isMock) "STANDBY" else "NOT SUPPORTED",
+                            firmwareLabel = if (transport.isMock) "Mock Standby" else "Legacy firmware offline"
                         )
                     )
                 }
                 appendLog(
                     LogCategory.LINK,
                     if (transport.isMock) "Simulated demo link stopped" else "Bluetooth disconnected",
-                    event.reason
+                    if (transport.isMock) event.reason else listOfNotNull(
+                        event.reason,
+                        "Legacy firmware has no disconnect watchdog; a lost link may leave the last motor command latched."
+                    ).joinToString(" · ")
                 )
             }
         }
@@ -176,52 +184,44 @@ class RobocarViewModel(
 
     private fun handleInboundLine(line: String) {
         _uiState.update {
-            it.copy(
-                diagnostics = it.diagnostics.copy(
-                    framesReceived = it.diagnostics.framesReceived + 1
-                )
-            )
+            it.copy(diagnostics = it.diagnostics.copy(framesReceived = it.diagnostics.framesReceived + 1))
+        }
+        if (!transport.isMock) {
+            appendLog(LogCategory.PROTOCOL, "Unexpected data received from legacy firmware", line.trim())
+            return
         }
         when (val msg = codec.decodeLine(line)) {
             is InboundMessage.Ready -> {
                 _uiState.update {
-                    it.copy(
-                        diagnostics = it.diagnostics.copy(
-                            firmwareLabel = "${msg.deviceRole} · Proto v${msg.protocolVersion}",
-                            watchdogState = "ARMED",
-                            lastAckAtMs = System.currentTimeMillis()
-                        )
-                    )
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        firmwareLabel = "${msg.deviceRole} · Proto v${msg.protocolVersion}",
+                        watchdogState = "ARMED",
+                        lastAckAtMs = System.currentTimeMillis()
+                    ))
                 }
                 appendLog(LogCategory.PROTOCOL, "Handshake ready (${msg.deviceRole})")
             }
             is InboundMessage.Ack, is InboundMessage.Pong -> {
                 _uiState.update {
-                    it.copy(
-                        diagnostics = it.diagnostics.copy(
-                            lastAckAtMs = System.currentTimeMillis(),
-                            watchdogState = "ARMED"
-                        )
-                    )
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        lastAckAtMs = System.currentTimeMillis(),
+                        watchdogState = "ARMED"
+                    ))
                 }
             }
             is InboundMessage.Status -> {
                 _uiState.update {
-                    it.copy(
-                        diagnostics = it.diagnostics.copy(
-                            firmwareLabel = msg.firmwareVersion,
-                            watchdogState = if (msg.watchdogOk) "ARMED" else "TRIPPED"
-                        )
-                    )
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        firmwareLabel = msg.firmwareVersion,
+                        watchdogState = if (msg.watchdogOk) "ARMED" else "TRIPPED"
+                    ))
                 }
             }
             is InboundMessage.Error -> {
                 _uiState.update {
-                    it.copy(
-                        diagnostics = it.diagnostics.copy(
-                            protocolErrors = it.diagnostics.protocolErrors + 1
-                        )
-                    )
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        protocolErrors = it.diagnostics.protocolErrors + 1
+                    ))
                 }
                 appendLog(LogCategory.ERROR, "Protocol error (${msg.code})", line.trim())
             }
@@ -259,7 +259,6 @@ class RobocarViewModel(
             profileCapPercent = 100,
             trimOffset = current.settings.trimOffset
         )
-
         _uiState.update {
             it.copy(
                 activeDirection = direction,
@@ -270,16 +269,22 @@ class RobocarViewModel(
         }
 
         if (current.connectionState == ConnectionState.CONNECTED) {
-            val seq = nextSeq()
-            val frame = codec.encode(OutboundIntent.Drive(seq, cmd))
-            sendFrame(frame)
-            if (cmd != lastLoggedCommand && (cmd.left != 0 || cmd.right != 0)) {
-                lastLoggedCommand = cmd
-                appendLog(
-                    LogCategory.COMMAND,
-                    if (transport.isMock) "[MOCK] Simulated Drive L:${cmd.left} R:${cmd.right}" else "Drive L:${cmd.left} R:${cmd.right}",
-                    frame.trim()
-                )
+            if (transport.isMock) {
+                val seq = nextSeq()
+                val frame = codec.encode(OutboundIntent.Drive(seq, cmd))
+                sendFrame(frame)
+                if (cmd != lastLoggedCommand && (cmd.left != 0 || cmd.right != 0)) {
+                    lastLoggedCommand = cmd
+                    appendLog(
+                        LogCategory.COMMAND,
+                        "[MOCK] Simulated Drive L:${cmd.left} R:${cmd.right}",
+                        frame.trim()
+                    )
+                }
+            } else {
+                val resolved = if (direction != DpadDirection.IDLE) direction
+                    else LegacyFirmwareCommandAdapter.directionFor(vector)
+                sendLegacyCommand(LegacyFirmwareCommandAdapter.encode(resolved).single())
             }
         } else if (transport.isMock && cmd != lastLoggedCommand) {
             lastLoggedCommand = cmd
@@ -293,7 +298,7 @@ class RobocarViewModel(
         }
     }
 
-    fun triggerEmergencyStop() {
+    private fun latchEmergencyStopState() {
         motorTestJob?.cancel()
         lastLoggedCommand = DifferentialCommand(0, 0)
         _uiState.update {
@@ -307,11 +312,17 @@ class RobocarViewModel(
         }
         appendLog(
             LogCategory.SAFETY,
-            if (transport.isMock) "[MOCK] Emergency STOP latched" else "Emergency STOP triggered",
-            if (transport.isMock) "L:0 R:0 enforced locally (no real hardware output)" else "L:0 R:0 enforced"
+            if (transport.isMock) "[MOCK] Emergency STOP latched" else "Emergency STOP requested (legacy S)",
+            if (transport.isMock) "L:0 R:0 enforced locally (no real hardware output)"
+            else "Legacy S is a logic stop only; it is not a physical power cutoff and firmware has no watchdog."
         )
+    }
+
+    fun triggerEmergencyStop() {
+        latchEmergencyStopState()
         if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
-            sendFrame(codec.encode(OutboundIntent.Stop))
+            if (transport.isMock) sendFrame(codec.encode(OutboundIntent.Stop))
+            else sendLegacyCommand('S', force = true)
         }
     }
 
@@ -329,7 +340,26 @@ class RobocarViewModel(
 
     fun disconnect() {
         viewModelScope.launch {
-            triggerEmergencyStop()
+            latchEmergencyStopState()
+            if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
+                val stopPayload = if (transport.isMock) codec.encode(OutboundIntent.Stop) else "S"
+                if (!transport.isMock) lastLegacyCommandRequested = 'S'
+                runCatching {
+                    // Await STOP write before closing the RFCOMM socket.
+                    transportWriteMutex.withLock { transport.send(stopPayload) }
+                }.onSuccess {
+                    _uiState.update {
+                        it.copy(diagnostics = it.diagnostics.copy(
+                            framesSent = it.diagnostics.framesSent + 1
+                        ))
+                    }
+                    if (!transport.isMock) appendLog(
+                        LogCategory.COMMAND, "Legacy command sent: S", "STOP before disconnect"
+                    )
+                }.onFailure { err ->
+                    appendLog(LogCategory.ERROR, "STOP write failed before disconnect", err.message)
+                }
+            }
             transport.disconnect(
                 if (transport.isMock) "Mock simulation stopped by operator" else "Disconnected by operator"
             )
@@ -338,6 +368,14 @@ class RobocarViewModel(
 
     fun sendHeartbeat() {
         if (_uiState.value.connectionState != ConnectionState.CONNECTED) return
+        if (!transport.isMock) {
+            appendLog(
+                LogCategory.PROTOCOL,
+                "Heartbeat unavailable in legacy mode",
+                "Existing firmware has no PING/PONG or ACK protocol."
+            )
+            return
+        }
         val seq = nextSeq()
         appendLog(LogCategory.PROTOCOL, "Sent heartbeat PING #$seq")
         sendFrame(codec.encode(OutboundIntent.Ping(seq)))
@@ -345,6 +383,14 @@ class RobocarViewModel(
 
     fun runMotorGroupTest(group: String) {
         if (_uiState.value.connectionState != ConnectionState.CONNECTED) return
+        if (!transport.isMock) {
+            appendLog(
+                LogCategory.SAFETY,
+                "Motor group test unavailable in legacy mode",
+                "The legacy sketch accepts direction characters only; independent group test frames are unsupported."
+            )
+            return
+        }
         motorTestJob?.cancel()
         motorTestJob = viewModelScope.launch {
             val cmd = if (group == "left") {
@@ -367,6 +413,7 @@ class RobocarViewModel(
     }
 
     fun updateSpeedPercent(percent: Int) {
+        if (!transport.isMock) return
         val clamped = percent.coerceIn(10, 100)
         val gear = when {
             clamped <= 37 -> 1
@@ -395,6 +442,7 @@ class RobocarViewModel(
     }
 
     fun selectGear(gear: Int) {
+        if (!transport.isMock) return
         val clampedGear = gear.coerceIn(1, 4)
         val caps = _uiState.value.settings.profileCaps
         val targetSpeed = when (clampedGear) {
@@ -433,6 +481,7 @@ class RobocarViewModel(
     fun shiftDown() = selectGear(_uiState.value.settings.activeGear - 1)
 
     fun selectProfile(profile: SpeedProfile) {
+        if (!transport.isMock) return
         val targetGear = when (profile) {
             SpeedProfile.PRECISION -> 1
             SpeedProfile.NORMAL -> 2
@@ -455,6 +504,7 @@ class RobocarViewModel(
     }
 
     fun updateProfileCap(profile: SpeedProfile, cap: Int) {
+        if (!transport.isMock) return
         _uiState.update {
             val updatedCaps = it.settings.profileCaps.toMutableMap().apply {
                 this[profile] = cap.coerceIn(20, 100)
@@ -464,6 +514,7 @@ class RobocarViewModel(
     }
 
     fun updateTrimOffset(offset: Int) {
+        if (!transport.isMock) return
         _uiState.update {
             it.copy(settings = it.settings.copy(trimOffset = offset.coerceIn(-30, 30)))
         }
@@ -501,21 +552,47 @@ class RobocarViewModel(
         return sequence
     }
 
+    private fun sendLegacyCommand(command: Char, force: Boolean = false) {
+        if (transport.isMock) return
+        if (!force && lastLegacyCommandRequested == command) return
+
+        lastLegacyCommandRequested = command
+        legacyCommandRequestId += 1
+        val requestId = legacyCommandRequestId
+        viewModelScope.launch {
+            runCatching {
+                transportWriteMutex.withLock { transport.send(command.toString()) }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        framesSent = it.diagnostics.framesSent + 1
+                    ))
+                }
+                appendLog(
+                    LogCategory.COMMAND,
+                    "Legacy command sent: $command",
+                    "One ASCII byte · HC-05 SPP · no line ending"
+                )
+            }.onFailure { err ->
+                if (legacyCommandRequestId == requestId) lastLegacyCommandRequested = null
+                appendLog(LogCategory.ERROR, "Legacy Bluetooth write failed", err.message)
+            }
+        }
+    }
+
     private fun sendFrame(frame: String) {
         viewModelScope.launch {
-            runCatching { transport.send(frame) }
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            diagnostics = it.diagnostics.copy(
-                                framesSent = it.diagnostics.framesSent + 1
-                            )
-                        )
-                    }
+            runCatching {
+                transportWriteMutex.withLock { transport.send(frame) }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        framesSent = it.diagnostics.framesSent + 1
+                    ))
                 }
-                .onFailure { err ->
-                    appendLog(LogCategory.ERROR, "Write failed", err.message)
-                }
+            }.onFailure { err ->
+                appendLog(LogCategory.ERROR, "Write failed", err.message)
+            }
         }
     }
 

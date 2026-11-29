@@ -1,8 +1,10 @@
 package com.robocar.controller
 
 import com.robocar.controller.domain.drive.DriveMixer
+import com.robocar.controller.domain.model.DpadDirection
 import com.robocar.controller.domain.model.DriveVector
 import com.robocar.controller.protocol.InboundMessage
+import com.robocar.controller.protocol.LegacyFirmwareCommandAdapter
 import com.robocar.controller.protocol.LegacyFirmwareReference
 import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
@@ -22,6 +24,35 @@ class RobocarP4UnitTest {
         val forward = DriveMixer.mix(DriveVector(0f, 1f), speedPercent = 100, profileCapPercent = 100, trimOffset = 0)
         assertEquals(255, forward.left)
         assertEquals(255, forward.right)
+    }
+
+    @Test
+    fun legacyAdapterEncodesAllNineExactOneByteCommands() {
+        val expected = mapOf(
+            DpadDirection.FORWARD to "F",
+            DpadDirection.BACKWARD to "B",
+            DpadDirection.LEFT to "L",
+            DpadDirection.RIGHT to "R",
+            DpadDirection.FORWARD_LEFT to "G",
+            DpadDirection.FORWARD_RIGHT to "I",
+            DpadDirection.BACKWARD_LEFT to "H",
+            DpadDirection.BACKWARD_RIGHT to "J",
+            DpadDirection.IDLE to "S"
+        )
+        expected.forEach { (direction, command) ->
+            val encoded = LegacyFirmwareCommandAdapter.encode(direction)
+            assertEquals(command, encoded)
+            assertEquals(1, encoded.length)
+        }
+    }
+
+    @Test
+    fun legacyAdapterMapsStickVectorsToEightWayDirectionsAndDeadzoneStop() {
+        assertEquals(DpadDirection.IDLE, LegacyFirmwareCommandAdapter.directionFor(DriveVector(0.1f, -0.1f)))
+        assertEquals(DpadDirection.FORWARD, LegacyFirmwareCommandAdapter.directionFor(DriveVector(0f, 1f)))
+        assertEquals(DpadDirection.RIGHT, LegacyFirmwareCommandAdapter.directionFor(DriveVector(1f, 0f)))
+        assertEquals(DpadDirection.FORWARD_LEFT, LegacyFirmwareCommandAdapter.directionFor(DriveVector(-0.8f, 0.7f)))
+        assertEquals(DpadDirection.BACKWARD_RIGHT, LegacyFirmwareCommandAdapter.directionFor(DriveVector(0.8f, -0.7f)))
     }
 
     @Test
