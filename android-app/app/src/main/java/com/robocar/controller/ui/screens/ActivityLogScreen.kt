@@ -237,14 +237,18 @@ fun ActivityLogScreen(
                     )
                 }
                 Text(
-                    text = if (state.isMockMode) {
-                        if (isVi) {
-                            "Legacy .ino: dùng ký tự ${LegacyFirmwareReference.LEGACY_COMMAND_CHARS.joinToString("/")} (${LegacyFirmwareReference.UART_BAUD_RATE} baud), PWM cố định ${LegacyFirmwareReference.FIXED_PWM_DUTY}. Draft v1 không tương thích firmware legacy."
+                    text = when {
+                        state.isMockMode -> if (isVi) {
+                            "Legacy .ino reference: F/B/L/R/I/G/J/H/S · 9600 baud · PWM cố định 150. Draft v1 không tương thích firmware legacy."
                         } else {
                             LegacyFirmwareReference.SUMMARY
                         }
-                    } else {
-                        if (isVi) {
+                        state.isRobocarV2Mode -> if (isVi) {
+                            "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · watchdog firmware 1250 ms. Không có telemetry cảm biến."
+                        } else {
+                            "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · 1250 ms firmware watchdog. No sensor telemetry."
+                        }
+                        else -> if (isVi) {
                             "Legacy Adapter đang hoạt động: F/B/L/R/I/G/J/H/S · 9600 baud · PWM cố định 150. Không ACK, telemetry hoặc watchdog."
                         } else {
                             "Legacy Adapter active: F/B/L/R/I/G/J/H/S · 9600 baud · fixed PWM 150. No ACK, telemetry or watchdog."
@@ -253,12 +257,23 @@ fun ActivityLogScreen(
                     fontSize = 10.sp,
                     color = Color(0xFFCBD5E1)
                 )
-                if (!state.isMockMode) {
+                if (state.isLegacyLiveMode) {
                     Text(
                         text = if (isVi) {
-                            "Cảnh báo: mất Bluetooth có thể không dừng lệnh motor cuối. S chỉ dừng logic, không thay thế ngắt nguồn vật lý."
+                            "Cảnh báo: firmware Legacy không có watchdog; mất Bluetooth có thể giữ lệnh motor cuối. S chỉ dừng logic, không thay thế ngắt nguồn vật lý."
                         } else {
-                            "Warning: Bluetooth loss may not stop the last motor command. S is logic stop, not a physical power cutoff."
+                            "Warning: legacy firmware has no watchdog; Bluetooth loss may leave the last command latched. S is logic stop, not a physical power cutoff."
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = StatusAmber
+                    )
+                } else if (state.isRobocarV2Mode) {
+                    Text(
+                        text = if (isVi) {
+                            "P6 có watchdog 1250 ms khi mất frame hợp lệ. STOP vẫn là lệnh phần mềm, không thay thế ngắt nguồn vật lý."
+                        } else {
+                            "P6 firmware watchdog stops outputs after 1250 ms without valid frames. STOP remains software control, not a physical power cutoff."
                         },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,

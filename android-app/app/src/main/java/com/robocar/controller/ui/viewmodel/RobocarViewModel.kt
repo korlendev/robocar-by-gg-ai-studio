@@ -192,6 +192,8 @@ class RobocarViewModel(
                 heartbeatJob?.cancel()
                 negotiationTimeoutJob?.cancel()
                 lastLegacyCommandRequested = null
+                val isV2Mode = !transport.isMock &&
+                    _uiState.value.settings.firmwareProtocolMode == FirmwareProtocolMode.ROBOCAR_V2
                 _uiState.update {
                     it.copy(
                         connectionState = event.state,
@@ -202,18 +204,34 @@ class RobocarViewModel(
                         activeMotorTest = null,
                         isProtocolReady = false,
                         diagnostics = it.diagnostics.copy(
-                            watchdogState = if (transport.isMock) "STANDBY" else "NOT SUPPORTED",
-                            firmwareLabel = if (transport.isMock) "Mock Standby" else "Legacy firmware offline"
+                            watchdogState = when {
+                                transport.isMock -> "STANDBY"
+                                isV2Mode -> "STANDBY"
+                                else -> "NOT SUPPORTED"
+                            },
+                            firmwareLabel = when {
+                                transport.isMock -> "Mock Standby"
+                                isV2Mode -> "ROBOCAR v2 offline"
+                                else -> "Legacy firmware offline"
+                            }
                         )
                     )
+                }
+                val disconnectDetail = when {
+                    transport.isMock -> event.reason
+                    isV2Mode -> listOfNotNull(
+                        event.reason,
+                        "P6 firmware has an independent 1250 ms watchdog; software STOP is not a physical power cutoff."
+                    ).joinToString(" · ")
+                    else -> listOfNotNull(
+                        event.reason,
+                        "Legacy firmware has no disconnect watchdog; a lost link may leave the last motor command latched."
+                    ).joinToString(" · ")
                 }
                 appendLog(
                     LogCategory.LINK,
                     if (transport.isMock) "Simulated demo link stopped" else "Bluetooth disconnected",
-                    if (transport.isMock) event.reason else listOfNotNull(
-                        event.reason,
-                        "Legacy firmware has no disconnect watchdog; a lost link may leave the last motor command latched."
-                    ).joinToString(" · ")
+                    disconnectDetail
                 )
             }
         }
