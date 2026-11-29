@@ -20,6 +20,7 @@ const uint8_t MAX_FRAME_LENGTH = 79;
 char frameBuffer[MAX_FRAME_LENGTH + 1];
 uint8_t frameLength = 0;
 bool droppingFrame = false;
+bool invalidFrame = false;
 bool sessionActive = false;
 bool hasLastSequence = false;
 uint16_t lastSequence = 0;
@@ -137,7 +138,11 @@ void processFrame(char* frame) {
     tokens[count++] = token;
   }
 
-  if (count < 2 || strcmp(tokens[0], "rb2") != 0) return;
+  if (count < 2) {
+    sendError(F("MALFORMED_FRAME"));
+    return;
+  }
+  if (strcmp(tokens[0], "rb2") != 0) return;
 
   if (strcmp(tokens[1], "hello") == 0) {
     // Any renegotiation first forces outputs to zero and drops the prior
@@ -224,16 +229,25 @@ void readBluetoothFrames() {
     if (incoming == '\n') {
       if (droppingFrame) {
         sendError(F("FRAME_TOO_LONG"));
+      } else if (invalidFrame) {
+        sendError(F("INVALID_CHARACTER"));
       } else if (frameLength > 0) {
         frameBuffer[frameLength] = '\0';
         processFrame(frameBuffer);
       }
       frameLength = 0;
       droppingFrame = false;
+      invalidFrame = false;
       continue;
     }
 
-    if (droppingFrame) continue;
+    if (droppingFrame || invalidFrame) continue;
+    // Protocol frames are printable ASCII only. Reject control bytes and
+    // non-ASCII data instead of allowing them into strtok/number parsing.
+    if ((uint8_t)incoming < 0x20U || (uint8_t)incoming > 0x7EU) {
+      invalidFrame = true;
+      continue;
+    }
     if (frameLength >= MAX_FRAME_LENGTH) {
       droppingFrame = true;
       continue;
