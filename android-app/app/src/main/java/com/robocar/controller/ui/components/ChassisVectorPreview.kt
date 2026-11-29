@@ -218,7 +218,7 @@ fun RoadSimulationCard(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    val roadW = minOf(size.width * 0.66f, 220.dp.toPx())
+                    val roadW = minOf(size.width * 0.74f, 250.dp.toPx())
                     val roadLeft = (size.width - roadW) / 2f
 
                     // Asphalt road bed
@@ -277,9 +277,8 @@ fun RoadSimulationCard(
 
                     // Detailed top-down robot car vector scaled to viewport height (density-independent)
                     val heightDp = size.height / density
-                    // Scale the vehicle to occupy most of the available road viewport.
-                    // The previous 118.dp reference kept the chassis too small on landscape phones.
-                    val unit = ((heightDp / 88f).coerceIn(0.65f, 1.65f)) * density
+                    // Use the expanded road viewport to draw a substantially larger vehicle.
+                    val unit = ((heightDp / 78f).coerceIn(0.75f, 2.0f)) * density
                     val densityScale = density
                     withTransform({
                         translate(
