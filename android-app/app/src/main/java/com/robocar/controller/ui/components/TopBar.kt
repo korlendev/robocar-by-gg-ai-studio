@@ -128,24 +128,32 @@ fun RobocarTopBar(
                     }
                 }
 
-                // Center: Canonical underline navigation (Control | Settings)
-                Row(
-                    modifier = Modifier.fillMaxHeight(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 8.dp else 12.dp)
-                ) {
-                    TopNavTab(
-                        label = if (isVi) "Điều khiển" else "Control",
-                        selected = activeRoute == RobocarRoute.CONTROL,
-                        isCompact = isCompactWidth,
-                        onClick = { onSelectRoute(RobocarRoute.CONTROL) }
-                    )
-                    TopNavTab(
-                        label = if (isVi) "Cài đặt" else "Settings",
-                        selected = activeRoute == RobocarRoute.SETTINGS,
-                        isCompact = isCompactWidth,
-                        onClick = { onSelectRoute(RobocarRoute.SETTINGS) }
-                    )
+                // Desktop route navigation. Compact layouts render a dedicated row below.
+                if (!isCompactWidth) {
+                    Row(
+                        modifier = Modifier.fillMaxHeight(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TopNavTab(
+                            label = "Control",
+                            selected = activeRoute == RobocarRoute.CONTROL,
+                            isCompact = false,
+                            onClick = { onSelectRoute(RobocarRoute.CONTROL) }
+                        )
+                        TopNavTab(
+                            label = "Logs",
+                            selected = activeRoute == RobocarRoute.LOGS,
+                            isCompact = false,
+                            onClick = { onSelectRoute(RobocarRoute.LOGS) }
+                        )
+                        TopNavTab(
+                            label = "Settings",
+                            selected = activeRoute == RobocarRoute.SETTINGS,
+                            isCompact = false,
+                            onClick = { onSelectRoute(RobocarRoute.SETTINGS) }
+                        )
+                    }
                 }
 
                 // Right: Mode Segmented Toggle (on Control) + Logs pill + BT Status LED + Device Button
@@ -153,7 +161,7 @@ fun RobocarTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 3.dp else 5.dp)
                 ) {
-                    if (activeRoute == RobocarRoute.CONTROL) {
+                    if (activeRoute == RobocarRoute.CONTROL && !isCompactWidth) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = Color(0xFF070A10),
@@ -254,6 +262,70 @@ fun RobocarTopBar(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = if (isCompactWidth) 58.dp else 72.dp)
                         )
+                    }
+                }
+            }
+
+            if (isCompactWidth) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    TopNavTab(
+                        label = if (isVi) "Điều khiển" else "Control",
+                        selected = activeRoute == RobocarRoute.CONTROL,
+                        isCompact = true,
+                        onClick = { onSelectRoute(RobocarRoute.CONTROL) }
+                    )
+                    TopNavTab(
+                        label = if (isVi) "Nhật ký" else "Logs",
+                        selected = activeRoute == RobocarRoute.LOGS,
+                        isCompact = true,
+                        onClick = { onSelectRoute(RobocarRoute.LOGS) }
+                    )
+                    TopNavTab(
+                        label = if (isVi) "Cài đặt" else "Settings",
+                        selected = activeRoute == RobocarRoute.SETTINGS,
+                        isCompact = true,
+                        onClick = { onSelectRoute(RobocarRoute.SETTINGS) }
+                    )
+                }
+
+                if (activeRoute == RobocarRoute.CONTROL) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF070A10),
+                            border = BorderStroke(1.dp, BorderSlate)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ModeSegmentButton(
+                                    label = if (isVi) "Nút tách đôi" else "Split Pads",
+                                    selected = state.controlMode == ControlMode.SPLIT_PADS,
+                                    isCompact = true,
+                                    onClick = { onSelectControlMode(ControlMode.SPLIT_PADS) }
+                                )
+                                ModeSegmentButton(
+                                    label = if (isVi) "Cần gạt đôi" else "Split Sticks",
+                                    selected = state.controlMode == ControlMode.SPLIT_STICKS,
+                                    isCompact = true,
+                                    onClick = { onSelectControlMode(ControlMode.SPLIT_STICKS) }
+                                )
+                            }
+                        }
                     }
                 }
             }
