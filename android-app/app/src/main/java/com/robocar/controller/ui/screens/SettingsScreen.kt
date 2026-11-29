@@ -43,9 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ControlMode
+import com.robocar.controller.domain.model.FirmwareProtocolMode
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BorderSlate
 import com.robocar.controller.ui.theme.SurfacePanel
+import com.robocar.controller.ui.theme.StatusAmber
 import com.robocar.controller.ui.viewmodel.RobocarUiState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -57,6 +59,7 @@ fun SettingsScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onDefaultModeChange: (ControlMode) -> Unit,
     onTrimChange: (Int) -> Unit,
+    onFirmwareProtocolModeChange: (FirmwareProtocolMode) -> Unit,
     onReset: () -> Unit
 ) {
     val isVi = state.settings.language == AppLanguage.VI
@@ -67,58 +70,128 @@ fun SettingsScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         val useSideBySide = maxWidth >= 540.dp
+        val canSwitchFirmwareMode = state.connectionState == com.robocar.controller.domain.model.ConnectionState.DISCONNECTED
 
-        if (useSideBySide) {
-            // Canonical 2-card side-by-side (6 : 6) layout matching src/components/SettingsScreen.tsx
-            Row(
-                modifier = Modifier
-                    .widthIn(max = 900.dp)
-                    .fillMaxWidth()
-                    .height(244.dp)
-                    .align(Alignment.TopCenter),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (useSideBySide) {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 900.dp)
+                        .fillMaxWidth()
+                        .height(244.dp)
+                        .align(Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LanguageAndModeCard(
+                        state = state,
+                        isVi = isVi,
+                        onLanguageChange = onLanguageChange,
+                        onDefaultModeChange = onDefaultModeChange,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    TrimAndResetCard(
+                        state = state,
+                        isVi = isVi,
+                        isMockMode = state.isMockMode || state.isRobocarV2Mode,
+                        onTrimChange = onTrimChange,
+                        onReset = onReset,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+            } else {
                 LanguageAndModeCard(
                     state = state,
                     isVi = isVi,
                     onLanguageChange = onLanguageChange,
                     onDefaultModeChange = onDefaultModeChange,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                    modifier = Modifier.fillMaxWidth()
                 )
                 TrimAndResetCard(
                     state = state,
                     isVi = isVi,
-                    isMockMode = state.isMockMode,
+                    isMockMode = state.isMockMode || state.isRobocarV2Mode,
                     onTrimChange = onTrimChange,
                     onReset = onReset,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+
+            FirmwareProtocolCard(
+                state = state,
+                isVi = isVi,
+                enabled = canSwitchFirmwareMode,
+                onModeChange = onFirmwareProtocolModeChange,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun FirmwareProtocolCard(
+    state: RobocarUiState,
+    isVi: Boolean,
+    enabled: Boolean,
+    onModeChange: (FirmwareProtocolMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isV2 = state.settings.firmwareProtocolMode == FirmwareProtocolMode.ROBOCAR_V2
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfacePanel,
+        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.22f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text(
+                text = if (isVi) "Giao thức firmware" else "Firmware Protocol",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFF8FAFC)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                LanguageAndModeCard(
-                    state = state,
-                    isVi = isVi,
-                    onLanguageChange = onLanguageChange,
-                    onDefaultModeChange = onDefaultModeChange,
-                    modifier = Modifier.fillMaxWidth()
+                TactileSettingChoice(
+                    label = "Legacy RC Man",
+                    selected = !isV2,
+                    enabled = enabled,
+                    onClick = { onModeChange(FirmwareProtocolMode.LEGACY_RC_MAN) },
+                    modifier = Modifier.weight(1f)
                 )
-                TrimAndResetCard(
-                    state = state,
-                    isVi = isVi,
-                    isMockMode = state.isMockMode,
-                    onTrimChange = onTrimChange,
-                    onReset = onReset,
-                    modifier = Modifier.fillMaxWidth()
+                TactileSettingChoice(
+                    label = "ROBOCAR v2 · P6",
+                    selected = isV2,
+                    enabled = enabled,
+                    onClick = { onModeChange(FirmwareProtocolMode.ROBOCAR_V2) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Text(
+                text = when {
+                    isV2 && isVi -> "Chỉ chọn ROBOCAR v2 sau khi firmware P6 tương ứng đã được cài trên Arduino. App sẽ chờ READY v2 trước khi gửi lệnh điều khiển."
+                    isV2 -> "Select ROBOCAR v2 only after the matching P6 firmware is installed. The app waits for READY v2 before sending drive commands."
+                    isVi -> "Mặc định an toàn tương thích firmware RC Man hiện tại: lệnh một ký tự, PWM cố định 150, không ACK hoặc watchdog."
+                    else -> "Default for the existing RC Man firmware: one-character commands, fixed PWM 150, no ACK or watchdog."
+                },
+                fontSize = 10.sp,
+                color = if (isV2) StatusAmber else Color(0xFF94A3B8)
+            )
+            if (!enabled) {
+                Text(
+                    text = if (isVi) "Ngắt kết nối Bluetooth trước khi đổi giao thức." else "Disconnect Bluetooth before changing protocol mode.",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = StatusAmber
                 )
             }
         }
@@ -404,7 +477,8 @@ private fun TactileSettingChoice(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val backgroundColor by animateColorAsState(
         targetValue = if (selected) AccentCyan.copy(alpha = 0.18f) else Color(0xFF070A10),
@@ -428,7 +502,7 @@ private fun TactileSettingChoice(
             .clip(RoundedCornerShape(10.dp))
             .background(backgroundColor, RoundedCornerShape(10.dp))
             .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
     ) {
         Text(
             text = label,

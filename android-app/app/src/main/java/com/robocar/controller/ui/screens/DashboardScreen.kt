@@ -106,6 +106,7 @@ fun DashboardScreen(
                 isEmergencyStopped = state.isEmergencyStopped,
                 isVi = isVi,
                 isMockMode = state.isMockMode,
+                isLegacyMode = state.isLegacyLiveMode,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1.10f)
@@ -143,7 +144,7 @@ fun DashboardScreen(
                 gearSpeeds = gearSpeeds,
                 isVi = isVi,
                 onSelectGear = onSelectGear,
-                enabled = state.isMockMode,
+                enabled = state.isMockMode || state.isRobocarV2Mode,
                 modifier = Modifier
                     .width(78.dp)
                     .fillMaxHeight()

@@ -70,18 +70,18 @@ fun SpeedometerGauge(
     isEmergencyStopped: Boolean,
     isVi: Boolean,
     isMockMode: Boolean,
+    isLegacyMode: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val displayLimitPercent = if (isMockMode) {
+    val displayLimitPercent = if (!isLegacyMode) {
         targetLimitPercent.coerceIn(0, 100).toFloat()
     } else {
         LEGACY_PWM_PERCENT
     }
     val rawLivePercent = when {
         isEmergencyStopped -> 0f
-        isMockMode -> ((max(abs(command.left), abs(command.right)) / 255f) * 100f).coerceIn(0f, 100f)
-        command.left != 0 || command.right != 0 -> LEGACY_PWM_PERCENT
-        else -> 0f
+        isLegacyMode && (command.left != 0 || command.right != 0) -> LEGACY_PWM_PERCENT
+        else -> ((max(abs(command.left), abs(command.right)) / 255f) * 100f).coerceIn(0f, 100f)
     }
 
     val animatedLive by animateFloatAsState(
@@ -121,7 +121,11 @@ fun SpeedometerGauge(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isVi) "Đồng hồ tốc độ" else "Speedometer",
+                    text = when {
+                        isMockMode -> if (isVi) "Đồng hồ tốc độ" else "Speedometer"
+                        isLegacyMode -> if (isVi) "PWM lệnh" else "PWM Command"
+                        else -> if (isVi) "Mức lệnh điều khiển" else "Drive Command Level"
+                    },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFFE2E8F0),
@@ -133,7 +137,7 @@ fun SpeedometerGauge(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    if (isMockMode) {
+                    if (!isLegacyMode) {
                         Text(
                             text = if (isVi) "Giới hạn: $targetLimitPercent%" else "Limit: $targetLimitPercent%",
                             fontFamily = FontFamily.Monospace,
@@ -370,7 +374,7 @@ fun SpeedometerGauge(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = if (isMockMode) {
+                            text = if (!isLegacyMode) {
                                 if (isVi) "ĐẦU RA" else "OUTPUT"
                             } else {
                                 if (isVi) "PWM LỆNH" else "PWM CMD"

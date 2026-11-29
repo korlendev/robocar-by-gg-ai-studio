@@ -2,7 +2,7 @@
 
 Standalone Gradle Android project for the Arduino UNO + L298N + HC-05 robot car.
 
-## Project Status (P5 Legacy Bluetooth)
+## Project Status (P6 Protocol v2 preparation)
 
 - **Active Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05.
 - **Connection behavior:** user opens the Bluetooth picker and chooses a paired device; the app does not auto-connect or start discovery.
@@ -37,6 +37,16 @@ CI runs `testDebugUnitTest` and `assembleDebug`, then uploads `app-debug.apk` as
 
 ## Deferred
 
-- Voltage/current telemetry and sensors.
-- New versioned firmware protocol, ACK, heartbeat, watchdog and configurable speed.
+- Real voltage/current telemetry until matching sensors and firmware reporting are added.
+- Hardware installation and physical validation of the separate P6 firmware.
 - Editing or replacing the archived legacy Arduino sketch.
+
+
+## P6 Protocol v2
+
+- The default firmware mode remains **Legacy RC Man** to preserve compatibility with the existing P5 installation.
+- Settings now contains an explicit protocol selector. ROBOCAR v2 is locked while connected and must only be selected after the separate P6 Arduino sketch is installed.
+- The P6 codec uses lower-case `rb2,` frames, READY/ACK/PONG responses, a 16-bit sequence counter, and a 1250 ms firmware watchdog.
+- The app waits for READY v2 before sending drive frames, sends keepalive PING frames, and disconnects on missing responses.
+- The P6 firmware source and full wire specification are in `firmware/p6/robocar_p6/` and `docs/P6_PROTOCOL_V2.md`.
+- The legacy .ino remains unchanged. The P6 firmware is a separate sketch and is compiled by CI for Arduino UNO.

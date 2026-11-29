@@ -177,6 +177,7 @@ private fun RobocarAppShell(
                     onLanguageChange = viewModel::updateLanguage,
                     onDefaultModeChange = viewModel::updateDefaultControlMode,
                     onTrimChange = viewModel::updateTrimOffset,
+                    onFirmwareProtocolModeChange = viewModel::updateFirmwareProtocolMode,
                     onReset = viewModel::resetSettings
                 )
             }

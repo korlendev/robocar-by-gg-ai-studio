@@ -12,6 +12,11 @@ enum class ControlMode {
     SPLIT_STICKS
 }
 
+enum class FirmwareProtocolMode {
+    LEGACY_RC_MAN,
+    ROBOCAR_V2
+}
+
 enum class SpeedProfile(val label: String, val defaultCapPercent: Int) {
     PRECISION("Precision", 25),
     NORMAL("Normal", 50),
@@ -57,6 +62,7 @@ enum class AppLanguage(val label: String) {
 data class DriveSettings(
     val language: AppLanguage = AppLanguage.VI,
     val defaultControlMode: ControlMode = ControlMode.SPLIT_PADS,
+    val firmwareProtocolMode: FirmwareProtocolMode = FirmwareProtocolMode.LEGACY_RC_MAN,
     val activeProfile: SpeedProfile = SpeedProfile.NORMAL,
     val activeGear: Int = 2,
     val speedPercent: Int = 50,
