@@ -6,10 +6,14 @@ on:
       - main
     paths:
       - "android-app/**"
+      - "firmware/**"
+      - "docs/P6_PROTOCOL_V2.md"
       - ".github/workflows/robocar-android-apk.yml"
   pull_request:
     paths:
       - "android-app/**"
+      - "firmware/**"
+      - "docs/P6_PROTOCOL_V2.md"
       - ".github/workflows/robocar-android-apk.yml"
   workflow_dispatch:
 
@@ -69,6 +73,15 @@ jobs:
         run: |
           gradle --no-daemon --version
           gradle --no-daemon clean testDebugUnitTest assembleDebug
+
+      - name: Set up Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Compile ROBOCAR P6 firmware for Arduino UNO
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          arduino-cli compile --fqbn arduino:avr:uno firmware/p6/robocar_p6
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

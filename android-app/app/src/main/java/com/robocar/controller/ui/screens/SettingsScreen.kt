@@ -68,43 +68,38 @@ fun SettingsScreen(
     ) {
         val useSideBySide = maxWidth >= 540.dp
 
-        if (useSideBySide) {
-            // Canonical 2-card side-by-side (6 : 6) layout matching src/components/SettingsScreen.tsx
-            Row(
-                modifier = Modifier
-                    .widthIn(max = 900.dp)
-                    .fillMaxWidth()
-                    .height(244.dp)
-                    .align(Alignment.TopCenter),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LanguageAndModeCard(
-                    state = state,
-                    isVi = isVi,
-                    onLanguageChange = onLanguageChange,
-                    onDefaultModeChange = onDefaultModeChange,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (useSideBySide) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-                TrimAndResetCard(
-                    state = state,
-                    isVi = isVi,
-                    isMockMode = state.isMockMode,
-                    onTrimChange = onTrimChange,
-                    onReset = onReset,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+                        .widthIn(max = 900.dp)
+                        .fillMaxWidth()
+                        .height(244.dp)
+                        .align(Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LanguageAndModeCard(
+                        state = state,
+                        isVi = isVi,
+                        onLanguageChange = onLanguageChange,
+                        onDefaultModeChange = onDefaultModeChange,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    TrimAndResetCard(
+                        state = state,
+                        isVi = isVi,
+                        isMockMode = state.isMockMode || state.isRobocarV2Mode,
+                        onTrimChange = onTrimChange,
+                        onReset = onReset,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+            } else {
                 LanguageAndModeCard(
                     state = state,
                     isVi = isVi,
@@ -115,12 +110,13 @@ fun SettingsScreen(
                 TrimAndResetCard(
                     state = state,
                     isVi = isVi,
-                    isMockMode = state.isMockMode,
+                    isMockMode = state.isMockMode || state.isRobocarV2Mode,
                     onTrimChange = onTrimChange,
                     onReset = onReset,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+
         }
     }
 }
@@ -334,19 +330,6 @@ private fun TrimAndResetCard(
                     color = Color(0xFF94A3B8),
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                if (!isMockMode) {
-                    Text(
-                        text = if (isVi) {
-                            "Firmware legacy cố định PWM 150; Trim chỉ có tác dụng trong mô phỏng."
-                        } else {
-                            "Legacy firmware is fixed at PWM 150; trim applies to simulation only."
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFFBBF24),
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -404,7 +387,8 @@ private fun TactileSettingChoice(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val backgroundColor by animateColorAsState(
         targetValue = if (selected) AccentCyan.copy(alpha = 0.18f) else Color(0xFF070A10),
@@ -428,7 +412,7 @@ private fun TactileSettingChoice(
             .clip(RoundedCornerShape(10.dp))
             .background(backgroundColor, RoundedCornerShape(10.dp))
             .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
     ) {
         Text(
             text = label,

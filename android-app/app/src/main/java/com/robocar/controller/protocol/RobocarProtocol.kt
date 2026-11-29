@@ -24,30 +24,9 @@ sealed interface InboundMessage {
 }
 
 /**
- * Read-only reference specification for the existing legacy Arduino UNO firmware
- * (`legacy_firmware_as_provided.ino`).
- *
- * - Transport: HC-05 Bluetooth Classic SPP over `SoftwareSerial HC05(4, 3)` at 9600 baud.
- * - Commands: single-byte ASCII characters `F`, `B`, `L`, `R`, `I`, `G`, `J`, `H`, `S`.
- * - Speed: fixed at `PWM = 150` (`analogWrite(ENA/ENB, 150)`); no speed command exists.
- * - Compatibility: [SharedDraftProtocolCodec] is a NEW Draft v1 protocol and is
- *   **NOT compatible** with the legacy `.ino` firmware. No real hardware command
- *   transmission is performed during P4 Mock Mode.
- */
-object LegacyFirmwareReference {
-    const val UART_BAUD_RATE = 9600
-    const val FIXED_PWM_DUTY = 150
-    const val IS_COMPATIBLE_WITH_SHARED_DRAFT_V1 = false
-    val LEGACY_COMMAND_CHARS = listOf("F", "B", "L", "R", "I", "G", "J", "H", "S")
-    const val SUMMARY =
-        "Legacy .ino uses F/B/L/R/I/G/J/H/S at 9600 baud with fixed PWM 150 (not compatible with Draft v1)."
-}
-
-/**
  * Decoupled protocol contract (Draft v1).
- * Note: This draft protocol (`HELLO`/`CMD`/`PING`/`STOP`) is NOT compatible with the
- * legacy `.ino` firmware (`F/B/L/R/I/G/J/H/S`, fixed PWM 150). Keep preserved as a draft
- * during P4 Mock Mode until P5/P6 firmware synchronization.
+ * This draft codec is retained only for isolated Mock Mode demonstrations.
+ * Real Bluetooth hardware uses RobocarV2ProtocolCodec exclusively.
  */
 interface ProtocolCodec {
     val label: String

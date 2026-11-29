@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.LogCategory
 import com.robocar.controller.domain.model.LogEntry
-import com.robocar.controller.protocol.LegacyFirmwareReference
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.AccentIndigo
 import com.robocar.controller.ui.theme.BorderSlate
@@ -239,26 +238,26 @@ fun ActivityLogScreen(
                 Text(
                     text = if (state.isMockMode) {
                         if (isVi) {
-                            "Legacy .ino: dùng ký tự ${LegacyFirmwareReference.LEGACY_COMMAND_CHARS.joinToString("/")} (${LegacyFirmwareReference.UART_BAUD_RATE} baud), PWM cố định ${LegacyFirmwareReference.FIXED_PWM_DUTY}. Draft v1 không tương thích firmware legacy."
+                            "Mô phỏng ROBOCAR Protocol v2: frame rb2, READY/ACK/PONG và watchdog 1250 ms. Không gửi lệnh tới phần cứng."
                         } else {
-                            LegacyFirmwareReference.SUMMARY
+                            "ROBOCAR Protocol v2 simulation: rb2 frames, READY/ACK/PONG and 1250 ms watchdog. No hardware transmission."
                         }
                     } else {
                         if (isVi) {
-                            "Legacy Adapter đang hoạt động: F/B/L/R/I/G/J/H/S · 9600 baud · PWM cố định 150. Không ACK, telemetry hoặc watchdog."
+                            "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · watchdog firmware 1250 ms. Không có telemetry cảm biến."
                         } else {
-                            "Legacy Adapter active: F/B/L/R/I/G/J/H/S · 9600 baud · fixed PWM 150. No ACK, telemetry or watchdog."
+                            "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · 1250 ms firmware watchdog. No sensor telemetry."
                         }
                     },
                     fontSize = 10.sp,
                     color = Color(0xFFCBD5E1)
                 )
-                if (!state.isMockMode) {
+                if (state.isRobocarV2Mode || state.isMockMode) {
                     Text(
                         text = if (isVi) {
-                            "Cảnh báo: mất Bluetooth có thể không dừng lệnh motor cuối. S chỉ dừng logic, không thay thế ngắt nguồn vật lý."
+                            "P6 có watchdog 1250 ms khi mất frame hợp lệ. STOP vẫn là lệnh phần mềm, không thay thế ngắt nguồn vật lý."
                         } else {
-                            "Warning: Bluetooth loss may not stop the last motor command. S is logic stop, not a physical power cutoff."
+                            "P6 firmware watchdog stops outputs after 1250 ms without valid frames. STOP remains software control, not a physical power cutoff."
                         },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,

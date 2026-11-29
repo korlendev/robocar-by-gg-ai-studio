@@ -1,71 +1,87 @@
 package com.robocar.controller
 
 import com.robocar.controller.domain.drive.DriveMixer
+import com.robocar.controller.domain.model.DifferentialCommand
 import com.robocar.controller.domain.model.DpadDirection
 import com.robocar.controller.domain.model.DriveVector
-import com.robocar.controller.protocol.InboundMessage
-import com.robocar.controller.protocol.LegacyFirmwareCommandAdapter
-import com.robocar.controller.protocol.LegacyFirmwareReference
-import com.robocar.controller.protocol.OutboundIntent
-import com.robocar.controller.protocol.SharedDraftProtocolCodec
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class RobocarP4UnitTest {
+class RobocarDriveMixerUnitTest {
 
     @Test
-    fun driveMixerProducesSymmetricForwardAndZeroIdle() {
-        val idle = DriveMixer.mix(DriveVector(0f, 0f), speedPercent = 50, profileCapPercent = 100, trimOffset = 0)
-        assertEquals(0, idle.left)
-        assertEquals(0, idle.right)
-
-        val forward = DriveMixer.mix(DriveVector(0f, 1f), speedPercent = 100, profileCapPercent = 100, trimOffset = 0)
-        assertEquals(255, forward.left)
-        assertEquals(255, forward.right)
-    }
-
-    @Test
-    fun legacyAdapterEncodesAllNineExactOneByteCommands() {
-        val expected = mapOf(
-            DpadDirection.FORWARD to "F",
-            DpadDirection.BACKWARD to "B",
-            DpadDirection.LEFT to "L",
-            DpadDirection.RIGHT to "R",
-            DpadDirection.FORWARD_LEFT to "G",
-            DpadDirection.FORWARD_RIGHT to "I",
-            DpadDirection.BACKWARD_LEFT to "H",
-            DpadDirection.BACKWARD_RIGHT to "J",
-            DpadDirection.IDLE to "S"
+    fun idleAndDeadzoneInputsProduceZeroOutput() {
+        val idle = DriveMixer.mix(
+            DriveVector(0f, 0f),
+            speedPercent = 50,
+            profileCapPercent = 100,
+            trimOffset = 0
         )
-        expected.forEach { (direction, command) ->
-            val encoded = LegacyFirmwareCommandAdapter.encode(direction)
-            assertEquals(command, encoded)
-            assertEquals(1, encoded.length)
-        }
+        assertEquals(DifferentialCommand(0, 0), idle)
+
+        val deadzone = DriveMixer.applyDeadzone(DriveVector(0.04f, 0.03f))
+        assertEquals(0f, deadzone.x, 0.0001f)
+        assertEquals(0f, deadzone.y, 0.0001f)
     }
 
     @Test
-    fun legacyAdapterMapsStickVectorsToEightWayDirectionsAndDeadzoneStop() {
-        assertEquals(DpadDirection.IDLE, LegacyFirmwareCommandAdapter.directionFor(DriveVector(0.1f, -0.1f)))
-        assertEquals(DpadDirection.FORWARD, LegacyFirmwareCommandAdapter.directionFor(DriveVector(0f, 1f)))
-        assertEquals(DpadDirection.RIGHT, LegacyFirmwareCommandAdapter.directionFor(DriveVector(1f, 0f)))
-        assertEquals(DpadDirection.FORWARD_LEFT, LegacyFirmwareCommandAdapter.directionFor(DriveVector(-0.8f, 0.7f)))
-        assertEquals(DpadDirection.BACKWARD_RIGHT, LegacyFirmwareCommandAdapter.directionFor(DriveVector(0.8f, -0.7f)))
+    fun forwardAndReverseCommandsHaveMatchingSigns() {
+        val forward = DriveMixer.mix(
+            DriveVector(0f, 1f),
+            speedPercent = 100,
+            profileCapPercent = 100,
+            trimOffset = 0
+        )
+        val reverse = DriveMixer.mix(
+            DriveVector(0f, -1f),
+            speedPercent = 100,
+            profileCapPercent = 100,
+            trimOffset = 0
+        )
+
+        assertEquals(DifferentialCommand(255, 255), forward)
+        assertEquals(DifferentialCommand(-255, -255), reverse)
     }
 
     @Test
-    fun draftProtocolCodecRemainsDraftAndNotLegacyCompatible() {
-        val codec = SharedDraftProtocolCodec()
-        assertEquals("HELLO,1\n", codec.encode(OutboundIntent.Handshake(1)))
-        assertEquals("STOP\n", codec.encode(OutboundIntent.Stop))
+    fun steeringProducesDifferentialLeftAndRightCommands() {
+        val right = DriveMixer.mix(
+            DriveVector(1f, 0f),
+            speedPercent = 100,
+            profileCapPercent = 100,
+            trimOffset = 0
+        )
+        val left = DriveMixer.mix(
+            DriveVector(-1f, 0f),
+            speedPercent = 100,
+            profileCapPercent = 100,
+            trimOffset = 0
+        )
 
-        val ready = codec.decodeLine("READY,ROBOCAR,1")
-        assertTrue(ready is InboundMessage.Ready)
+        assertEquals(DifferentialCommand(255, -255), right)
+        assertEquals(DifferentialCommand(-255, 255), left)
+    }
 
-        assertFalse(LegacyFirmwareReference.IS_COMPATIBLE_WITH_SHARED_DRAFT_V1)
-        assertEquals(150, LegacyFirmwareReference.FIXED_PWM_DUTY)
-        assertEquals(listOf("F", "B", "L", "R", "I", "G", "J", "H", "S"), LegacyFirmwareReference.LEGACY_COMMAND_CHARS)
+    @Test
+    fun driveOutputIsClampedToFirmwarePwmRange() {
+        val command = DriveMixer.mix(
+            DriveVector(1f, 1f),
+            speedPercent = 250,
+            profileCapPercent = 150,
+            trimOffset = 30
+        )
+
+        assertTrue(command.left in -255..255)
+        assertTrue(command.right in -255..255)
+        assertTrue(command.left > 0)
+        assertTrue(command.right >= 0)
+    }
+
+    @Test
+    fun directionVectorsMapForwardBackwardAndIdle() {
+        assertEquals(DriveVector(0f, 1f), DriveMixer.directionToVector(DpadDirection.FORWARD))
+        assertEquals(DriveVector(0f, -1f), DriveMixer.directionToVector(DpadDirection.BACKWARD))
+        assertEquals(DriveVector(0f, 0f), DriveMixer.directionToVector(DpadDirection.IDLE))
     }
 }

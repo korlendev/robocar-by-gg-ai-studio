@@ -19,10 +19,12 @@ import com.robocar.controller.domain.model.LogCategory
 import com.robocar.controller.domain.model.LogEntry
 import com.robocar.controller.domain.model.SpeedProfile
 import com.robocar.controller.protocol.InboundMessage
-import com.robocar.controller.protocol.LegacyFirmwareCommandAdapter
+import com.robocar.controller.protocol.RobocarV2ProtocolCodec
 import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
+import com.robocar.controller.protocol.V2DriveCommandRateLimiter
+import com.robocar.controller.protocol.V2FrameWritePacer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,8 +49,12 @@ data class RobocarUiState(
     val diagnostics: DiagnosticMetrics = DiagnosticMetrics(),
     val logs: List<LogEntry> = emptyList(),
     val isEmergencyStopped: Boolean = false,
-    val activeMotorTest: String? = null
-)
+    val activeMotorTest: String? = null,
+    val isProtocolReady: Boolean = false
+) {
+    val isRobocarV2Mode: Boolean
+        get() = !isMockMode
+}
 
 class RobocarViewModel(
     private val transport: BluetoothTransport,
@@ -60,7 +66,7 @@ class RobocarViewModel(
             isMockMode = transport.isMock,
             diagnostics = DiagnosticMetrics(
                 transportName = transport.transportName,
-                protocolLabel = if (transport.isMock) codec.label else LegacyFirmwareCommandAdapter.LABEL
+                protocolLabel = if (transport.isMock) codec.label else "ROBOCAR Protocol v2"
             )
         )
     )
@@ -70,8 +76,12 @@ class RobocarViewModel(
     private var motorTestJob: Job? = null
     private var lastLoggedCommand = DifferentialCommand(0, 0)
     private val transportWriteMutex = Mutex()
-    private var lastLegacyCommandRequested: Char? = null
-    private var legacyCommandRequestId = 0L
+    private val v2Codec = RobocarV2ProtocolCodec()
+    private val v2DriveRateLimiter = V2DriveCommandRateLimiter()
+    private val v2FrameWritePacer = V2FrameWritePacer()
+    private var heartbeatJob: Job? = null
+    private var negotiationTimeoutJob: Job? = null
+    private var lastV2ResponseAtMs: Long = 0L
 
     init {
         appendLog(
@@ -113,6 +123,10 @@ class RobocarViewModel(
     private fun handleStateChange(event: TransportEvent.StateChanged) {
         when (event.state) {
             ConnectionState.CONNECTED -> {
+                v2DriveRateLimiter.reset()
+                v2FrameWritePacer.reset()
+                heartbeatJob?.cancel()
+                negotiationTimeoutJob?.cancel()
                 _uiState.update {
                     it.copy(
                         connectionState = ConnectionState.CONNECTED,
@@ -121,41 +135,49 @@ class RobocarViewModel(
                         driveVector = DriveVector(0f, 0f),
                         command = DifferentialCommand(0, 0),
                         isEmergencyStopped = false,
+                        isProtocolReady = transport.isMock,
                         diagnostics = it.diagnostics.copy(
-                            watchdogState = if (transport.isMock) "SIMULATED" else "NOT SUPPORTED",
-                            firmwareLabel = if (transport.isMock) "Simulated Demo Target" else "Legacy RC Man · PWM 150"
+                            watchdogState = if (transport.isMock) "SIMULATED" else "NEGOTIATING",
+                            firmwareLabel = if (transport.isMock) "Simulated Demo Target" else "ROBOCAR v2 · negotiating"
                         )
                     )
                 }
                 appendLog(
                     LogCategory.LINK,
                     if (transport.isMock) "Simulated demo link active: ${event.device?.name ?: "DEMO"}"
-                    else "HC-05 connected · legacy command mode",
+                    else "HC-05 SPP connected · negotiating ROBOCAR v2",
                     if (transport.isMock) event.reason
-                    else "SPP 9600 baud. No motion command on connect; initial S only. Legacy PWM fixed at 150."
+                    else "Waiting for READY v2. Drive commands remain locked until the P6 firmware responds."
                 )
                 if (transport.isMock) {
                     sendFrame(codec.encode(OutboundIntent.Handshake(codec.protocolVersion)))
                 } else {
-                    lastLegacyCommandRequested = null
-                    sendLegacyCommand('S', force = true)
+                    _uiState.update { it.copy(isProtocolReady = false) }
+                    sendV2Frame(v2Codec.encode(OutboundIntent.Handshake(v2Codec.protocolVersion)))
+                    startV2NegotiationTimeout()
+                    appendLog(LogCategory.PROTOCOL, "ROBOCAR v2 HELLO sent", "Waiting for rb2,ready,ROBOCAR-UNO,2.")
                 }
             }
             ConnectionState.CONNECTING -> {
-                lastLegacyCommandRequested = null
+                v2DriveRateLimiter.reset()
+                heartbeatJob?.cancel()
+                negotiationTimeoutJob?.cancel()
+                _uiState.update { it.copy(isProtocolReady = false) }
                 _uiState.update {
                     it.copy(connectionState = ConnectionState.CONNECTING, connectedDevice = event.device)
                 }
                 appendLog(
                     LogCategory.LINK,
-                    if (transport.isMock) "Starting simulated link: ${event.device?.name}"
-                    else "Connecting to ${event.device?.name}",
+                    if (transport.isMock) "Starting simulated link: ${event.device?.name}" else "Connecting to ${event.device?.name}",
                     event.reason
                 )
             }
             ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
+                v2DriveRateLimiter.reset()
+                v2FrameWritePacer.reset()
                 motorTestJob?.cancel()
-                lastLegacyCommandRequested = null
+                heartbeatJob?.cancel()
+                negotiationTimeoutJob?.cancel()
                 _uiState.update {
                     it.copy(
                         connectionState = event.state,
@@ -164,18 +186,19 @@ class RobocarViewModel(
                         driveVector = DriveVector(0f, 0f),
                         command = DifferentialCommand(0, 0),
                         activeMotorTest = null,
+                        isProtocolReady = false,
                         diagnostics = it.diagnostics.copy(
-                            watchdogState = if (transport.isMock) "STANDBY" else "NOT SUPPORTED",
-                            firmwareLabel = if (transport.isMock) "Mock Standby" else "Legacy firmware offline"
+                            watchdogState = "STANDBY",
+                            firmwareLabel = if (transport.isMock) "Mock Standby" else "ROBOCAR v2 offline"
                         )
                     )
                 }
                 appendLog(
                     LogCategory.LINK,
                     if (transport.isMock) "Simulated demo link stopped" else "Bluetooth disconnected",
-                    if (transport.isMock) event.reason else listOfNotNull(
+                    listOfNotNull(
                         event.reason,
-                        "Legacy firmware has no disconnect watchdog; a lost link may leave the last motor command latched."
+                        if (!transport.isMock) "Check the preceding protocol/transport event to distinguish a firmware rejection from an RFCOMM link loss." else null
                     ).joinToString(" · ")
                 )
             }
@@ -187,7 +210,95 @@ class RobocarViewModel(
             it.copy(diagnostics = it.diagnostics.copy(framesReceived = it.diagnostics.framesReceived + 1))
         }
         if (!transport.isMock) {
-            appendLog(LogCategory.PROTOCOL, "Unexpected data received from legacy firmware", line.trim())
+            when (val message = v2Codec.decodeLine(line)) {
+                is InboundMessage.Ready -> {
+                    if (message.protocolVersion != v2Codec.protocolVersion) {
+                        _uiState.update {
+                            it.copy(
+                                isProtocolReady = false,
+                                diagnostics = it.diagnostics.copy(
+                                    watchdogState = "INCOMPATIBLE",
+                                    firmwareLabel = "ROBOCAR v2 · incompatible"
+                                )
+                            )
+                        }
+                        appendLog(LogCategory.ERROR, "Incompatible P6 firmware version", "Expected protocol v2, received v${message.protocolVersion}.")
+                        requestV2Stop("incompatible firmware")
+                    } else {
+                        negotiationTimeoutJob?.cancel()
+                        lastV2ResponseAtMs = System.currentTimeMillis()
+                        _uiState.update {
+                            it.copy(
+                                isProtocolReady = true,
+                                diagnostics = it.diagnostics.copy(
+                                    firmwareLabel = "${message.deviceRole} · Proto v2",
+                                    watchdogState = "ARMED",
+                                    lastAckAtMs = lastV2ResponseAtMs
+                                )
+                            )
+                        }
+                        v2DriveRateLimiter.reset()
+                        appendLog(LogCategory.PROTOCOL, "ROBOCAR Protocol v2 READY", message.deviceRole)
+                        startV2Heartbeat()
+                    }
+                }
+                is InboundMessage.Ack -> {
+                    lastV2ResponseAtMs = System.currentTimeMillis()
+                    _uiState.update {
+                        it.copy(diagnostics = it.diagnostics.copy(lastAckAtMs = lastV2ResponseAtMs))
+                    }
+                    if (message.seq != 0) appendLog(LogCategory.PROTOCOL, "P6 command acknowledged", "Sequence ${message.seq}")
+                }
+                is InboundMessage.Pong -> {
+                    lastV2ResponseAtMs = System.currentTimeMillis()
+                    _uiState.update {
+                        it.copy(diagnostics = it.diagnostics.copy(lastAckAtMs = lastV2ResponseAtMs))
+                    }
+                }
+                is InboundMessage.Status -> {
+                    lastV2ResponseAtMs = System.currentTimeMillis()
+                    _uiState.update {
+                        it.copy(
+                            isProtocolReady = message.watchdogOk,
+                            diagnostics = it.diagnostics.copy(
+                                firmwareLabel = message.firmwareVersion,
+                                watchdogState = if (message.watchdogOk) "ARMED" else "TRIPPED",
+                                lastAckAtMs = lastV2ResponseAtMs
+                            )
+                        )
+                    }
+                    if (!message.watchdogOk) {
+                        heartbeatJob?.cancel()
+                        v2DriveRateLimiter.reset()
+                        appendLog(
+                            LogCategory.SAFETY,
+                            "P6 watchdog tripped · outputs stopped",
+                            "Firmware disarmed the session. Bluetooth stays connected; reconnect to negotiate a new session."
+                        )
+                    }
+                }
+                is InboundMessage.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isProtocolReady = false,
+                            diagnostics = it.diagnostics.copy(
+                                protocolErrors = it.diagnostics.protocolErrors + 1,
+                                watchdogState = "PROTOCOL FAULT",
+                                firmwareLabel = "ROBOCAR v2 · fault"
+                            )
+                        )
+                    }
+                    heartbeatJob?.cancel()
+                    v2DriveRateLimiter.reset()
+                    appendLog(
+                        LogCategory.ERROR,
+                        "P6 firmware rejected a frame: ${message.code}",
+                        "Received: ${line.trim()}. App locked drive commands and requested STOP; Bluetooth socket remains open."
+                    )
+                    requestV2Stop("protocol error ${message.code}")
+                }
+                is InboundMessage.Unknown -> appendLog(LogCategory.PROTOCOL, "Unrecognized P6 response", message.raw.trim())
+            }
             return
         }
         when (val msg = codec.decodeLine(line)) {
@@ -228,6 +339,22 @@ class RobocarViewModel(
             is InboundMessage.Unknown -> Unit
         }
     }
+
+    private fun requestV2Stop(reason: String) {
+        viewModelScope.launch {
+            runCatching {
+                writeV2Frame { v2Codec.encode(OutboundIntent.Stop) }
+            }.onSuccess { frame ->
+                if (frame != null) {
+                    recordV2FrameSent()
+                    appendLog(LogCategory.SAFETY, "P6 STOP requested", reason)
+                }
+            }.onFailure { err ->
+                appendLog(LogCategory.ERROR, "P6 STOP write failed", err.message)
+            }
+        }
+    }
+
 
     fun selectControlMode(mode: ControlMode) {
         _uiState.update { it.copy(controlMode = mode) }
@@ -282,9 +409,11 @@ class RobocarViewModel(
                     )
                 }
             } else {
-                val resolved = if (direction != DpadDirection.IDLE) direction
-                    else LegacyFirmwareCommandAdapter.directionFor(vector)
-                sendLegacyCommand(LegacyFirmwareCommandAdapter.encode(resolved).single())
+                if (_uiState.value.isProtocolReady &&
+                    v2DriveRateLimiter.shouldSend(cmd, System.nanoTime() / 1_000_000L)
+                ) {
+                    sendV2SequencedFrame { seq -> OutboundIntent.Drive(seq, cmd) }
+                }
             }
         } else if (transport.isMock && cmd != lastLoggedCommand) {
             lastLoggedCommand = cmd
@@ -299,6 +428,7 @@ class RobocarViewModel(
     }
 
     private fun latchEmergencyStopState() {
+        v2DriveRateLimiter.reset()
         motorTestJob?.cancel()
         lastLoggedCommand = DifferentialCommand(0, 0)
         _uiState.update {
@@ -312,9 +442,9 @@ class RobocarViewModel(
         }
         appendLog(
             LogCategory.SAFETY,
-            if (transport.isMock) "[MOCK] Emergency STOP latched" else "Emergency STOP requested (legacy S)",
+            if (transport.isMock) "[MOCK] Emergency STOP latched" else "P6 STOP requested",
             if (transport.isMock) "L:0 R:0 enforced locally (no real hardware output)"
-            else "Legacy S is a logic stop only; it is not a physical power cutoff and firmware has no watchdog."
+            else "P6 protocol STOP; firmware watchdog remains independently active."
         )
     }
 
@@ -322,7 +452,7 @@ class RobocarViewModel(
         latchEmergencyStopState()
         if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
             if (transport.isMock) sendFrame(codec.encode(OutboundIntent.Stop))
-            else sendLegacyCommand('S', force = true)
+            else sendV2Frame(v2Codec.encode(OutboundIntent.Stop))
         }
     }
 
@@ -340,22 +470,32 @@ class RobocarViewModel(
 
     fun disconnect() {
         viewModelScope.launch {
+            heartbeatJob?.cancel()
+            negotiationTimeoutJob?.cancel()
             latchEmergencyStopState()
             if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
-                val stopPayload = if (transport.isMock) codec.encode(OutboundIntent.Stop) else "S"
-                if (!transport.isMock) lastLegacyCommandRequested = 'S'
+                val stopPayload = if (transport.isMock) codec.encode(OutboundIntent.Stop) else v2Codec.encode(OutboundIntent.Stop)
                 runCatching {
-                    // Await STOP write before closing the RFCOMM socket.
-                    transportWriteMutex.withLock { transport.send(stopPayload) }
-                }.onSuccess {
-                    _uiState.update {
-                        it.copy(diagnostics = it.diagnostics.copy(
-                            framesSent = it.diagnostics.framesSent + 1
-                        ))
+                    // Keep a quiet gap after the last P6 frame so SoftwareSerial
+                    // can finish any ACK/PONG before STOP is transmitted.
+                    if (transport.isMock) {
+                        transportWriteMutex.withLock { transport.send(stopPayload) }
+                    } else {
+                        writeV2Frame { stopPayload }
                     }
-                    if (!transport.isMock) appendLog(
-                        LogCategory.COMMAND, "Legacy command sent: S", "STOP before disconnect"
-                    )
+                }.onSuccess { frame ->
+                    if (transport.isMock || frame != null) {
+                        _uiState.update {
+                            it.copy(diagnostics = it.diagnostics.copy(
+                                framesSent = it.diagnostics.framesSent + 1
+                            ))
+                        }
+                        if (!transport.isMock) appendLog(
+                            LogCategory.COMMAND,
+                            "P6 STOP sent",
+                            "STOP before disconnect"
+                        )
+                    }
                 }.onFailure { err ->
                     appendLog(LogCategory.ERROR, "STOP write failed before disconnect", err.message)
                 }
@@ -368,26 +508,78 @@ class RobocarViewModel(
 
     fun sendHeartbeat() {
         if (_uiState.value.connectionState != ConnectionState.CONNECTED) return
-        if (!transport.isMock) {
-            appendLog(
-                LogCategory.PROTOCOL,
-                "Heartbeat unavailable in legacy mode",
-                "Existing firmware has no PING/PONG or ACK protocol."
-            )
-            return
+        if (transport.isMock) {
+            val seq = nextSeq()
+            appendLog(LogCategory.PROTOCOL, "Sent heartbeat PING #$seq")
+            sendFrame(codec.encode(OutboundIntent.Ping(seq)))
+        } else if (_uiState.value.isProtocolReady) {
+            sendV2SequencedFrame { seq -> OutboundIntent.Ping(seq) }
         }
-        val seq = nextSeq()
-        appendLog(LogCategory.PROTOCOL, "Sent heartbeat PING #$seq")
-        sendFrame(codec.encode(OutboundIntent.Ping(seq)))
     }
+
+    private fun startV2NegotiationTimeout() {
+        negotiationTimeoutJob?.cancel()
+        negotiationTimeoutJob = viewModelScope.launch {
+            delay(2500)
+            if (_uiState.value.connectionState == ConnectionState.CONNECTED &&
+                !_uiState.value.isProtocolReady
+            ) {
+                _uiState.update {
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        firmwareLabel = "ROBOCAR v2 · no READY",
+                        watchdogState = "NOT READY"
+                    ))
+                }
+                appendLog(
+                    LogCategory.ERROR,
+                    "No READY v2 response",
+                    "Bluetooth stays connected, but drive commands remain locked. Confirm the matching P6 firmware is installed."
+                )
+            }
+        }
+    }
+
+    private fun startV2Heartbeat() {
+        heartbeatJob?.cancel()
+        lastV2ResponseAtMs = System.currentTimeMillis()
+        heartbeatJob = viewModelScope.launch {
+            while (_uiState.value.connectionState == ConnectionState.CONNECTED &&
+                _uiState.value.isProtocolReady
+            ) {
+                delay(350)
+                if (_uiState.value.connectionState != ConnectionState.CONNECTED ||
+                    !_uiState.value.isProtocolReady
+                ) break
+                if (System.currentTimeMillis() - lastV2ResponseAtMs > 1700L) {
+                    _uiState.update { it.copy(isProtocolReady = false) }
+                    _uiState.update {
+                        it.copy(diagnostics = it.diagnostics.copy(
+                            firmwareLabel = "ROBOCAR v2 · response timeout",
+                            watchdogState = "TIMEOUT"
+                        ))
+                    }
+                    appendLog(
+                        LogCategory.SAFETY,
+                        "P6 response timeout · drive locked",
+                        "A PONG/ACK was not received in time. App requested STOP and kept the Bluetooth socket open for diagnosis."
+                    )
+                    requestV2Stop("heartbeat response timeout")
+                    break
+                }
+                sendV2SequencedFrame { seq -> OutboundIntent.Ping(seq) }
+            }
+        }
+    }
+
+    private fun canAdjustLiveSpeed(): Boolean = true
 
     fun runMotorGroupTest(group: String) {
         if (_uiState.value.connectionState != ConnectionState.CONNECTED) return
         if (!transport.isMock) {
             appendLog(
                 LogCategory.SAFETY,
-                "Motor group test unavailable in legacy mode",
-                "The legacy sketch accepts direction characters only; independent group test frames are unsupported."
+                "Live motor pulse test disabled",
+                "The controller does not issue automatic motor-test pulses to real hardware."
             )
             return
         }
@@ -413,7 +605,7 @@ class RobocarViewModel(
     }
 
     fun updateSpeedPercent(percent: Int) {
-        if (!transport.isMock) return
+        if (!canAdjustLiveSpeed()) return
         val clamped = percent.coerceIn(10, 100)
         val gear = when {
             clamped <= 37 -> 1
@@ -442,7 +634,7 @@ class RobocarViewModel(
     }
 
     fun selectGear(gear: Int) {
-        if (!transport.isMock) return
+        if (!canAdjustLiveSpeed()) return
         val clampedGear = gear.coerceIn(1, 4)
         val caps = _uiState.value.settings.profileCaps
         val targetSpeed = when (clampedGear) {
@@ -468,7 +660,7 @@ class RobocarViewModel(
         appendLog(
             LogCategory.COMMAND,
             "Gear $clampedGear selected ($targetSpeed%)",
-            if (transport.isMock) "Simulated speed cap updated (legacy .ino fixed at PWM 150)" else null
+            if (transport.isMock) "Simulated speed cap updated" else "P6 PWM command level updated"
         )
         val vec = _uiState.value.driveVector
         if (vec.x != 0f || vec.y != 0f) {
@@ -481,7 +673,7 @@ class RobocarViewModel(
     fun shiftDown() = selectGear(_uiState.value.settings.activeGear - 1)
 
     fun selectProfile(profile: SpeedProfile) {
-        if (!transport.isMock) return
+        if (!canAdjustLiveSpeed()) return
         val targetGear = when (profile) {
             SpeedProfile.PRECISION -> 1
             SpeedProfile.NORMAL -> 2
@@ -504,7 +696,7 @@ class RobocarViewModel(
     }
 
     fun updateProfileCap(profile: SpeedProfile, cap: Int) {
-        if (!transport.isMock) return
+        if (!canAdjustLiveSpeed()) return
         _uiState.update {
             val updatedCaps = it.settings.profileCaps.toMutableMap().apply {
                 this[profile] = cap.coerceIn(20, 100)
@@ -514,7 +706,7 @@ class RobocarViewModel(
     }
 
     fun updateTrimOffset(offset: Int) {
-        if (!transport.isMock) return
+        if (!canAdjustLiveSpeed()) return
         _uiState.update {
             it.copy(settings = it.settings.copy(trimOffset = offset.coerceIn(-30, 30)))
         }
@@ -552,34 +744,6 @@ class RobocarViewModel(
         return sequence
     }
 
-    private fun sendLegacyCommand(command: Char, force: Boolean = false) {
-        if (transport.isMock) return
-        if (!force && lastLegacyCommandRequested == command) return
-
-        lastLegacyCommandRequested = command
-        legacyCommandRequestId += 1
-        val requestId = legacyCommandRequestId
-        viewModelScope.launch {
-            runCatching {
-                transportWriteMutex.withLock { transport.send(command.toString()) }
-            }.onSuccess {
-                _uiState.update {
-                    it.copy(diagnostics = it.diagnostics.copy(
-                        framesSent = it.diagnostics.framesSent + 1
-                    ))
-                }
-                appendLog(
-                    LogCategory.COMMAND,
-                    "Legacy command sent: $command",
-                    "One ASCII byte · HC-05 SPP · no line ending"
-                )
-            }.onFailure { err ->
-                if (legacyCommandRequestId == requestId) lastLegacyCommandRequested = null
-                appendLog(LogCategory.ERROR, "Legacy Bluetooth write failed", err.message)
-            }
-        }
-    }
-
     private fun sendFrame(frame: String) {
         viewModelScope.launch {
             runCatching {
@@ -596,6 +760,81 @@ class RobocarViewModel(
         }
     }
 
+    /**
+     * Allocate sequence numbers only after acquiring the same mutex that
+     * serializes Bluetooth writes. This guarantees sequence order matches
+     * the actual byte-frame order even when joystick and heartbeat race.
+     */
+    private fun sendV2Frame(frame: String) {
+        viewModelScope.launch {
+            runCatching {
+                writeV2Frame { frame }
+            }.onSuccess { sentFrame ->
+                if (sentFrame != null) recordV2FrameSent()
+            }.onFailure { err ->
+                appendLog(LogCategory.ERROR, "P6 write failed", err.message)
+            }
+        }
+    }
+
+    private fun sendV2SequencedFrame(intentFactory: (Int) -> OutboundIntent) {
+        viewModelScope.launch {
+            runCatching {
+                writeV2Frame(requireProtocolReady = true) {
+                    v2Codec.encode(intentFactory(nextSeq()))
+                }
+            }.onSuccess { sentFrame ->
+                if (sentFrame != null) recordV2FrameSent()
+            }.onFailure { err ->
+                appendLog(LogCategory.ERROR, "P6 write failed", err.message)
+            }
+        }
+    }
+
+    /**
+     * SoftwareSerial is half-duplex. Keep a quiet interval between every
+     * host frame (CMD, PING, HELLO or STOP), not just non-zero drive updates,
+     * so the UNO can finish its ACK/PONG before the next host bytes arrive.
+     * Sequence allocation and the physical write share the same mutex.
+     */
+    private suspend fun writeV2Frame(
+        requireProtocolReady: Boolean = false,
+        frameFactory: () -> String
+    ): String? = transportWriteMutex.withLock {
+        if (requireProtocolReady &&
+            (_uiState.value.connectionState != ConnectionState.CONNECTED ||
+                !_uiState.value.isProtocolReady)
+        ) {
+            return@withLock null
+        }
+
+        val nowMs = System.nanoTime() / 1_000_000L
+        val waitMs = v2FrameWritePacer.delayBeforeNextWriteMs(nowMs)
+        if (waitMs > 0L) delay(waitMs)
+
+        // Queued drive/heartbeat frames must not leak out after a fault/disconnect.
+        if (requireProtocolReady &&
+            (_uiState.value.connectionState != ConnectionState.CONNECTED ||
+                !_uiState.value.isProtocolReady)
+        ) {
+            return@withLock null
+        }
+
+        val frame = frameFactory()
+        transport.send(frame)
+        v2FrameWritePacer.markSent(System.nanoTime() / 1_000_000L)
+        frame
+    }
+
+    private fun recordV2FrameSent() {
+        _uiState.update {
+            it.copy(diagnostics = it.diagnostics.copy(
+                framesSent = it.diagnostics.framesSent + 1
+            ))
+        }
+    }
+
+
     private fun appendLog(category: LogCategory, summary: String, detail: String? = null) {
         val entry = LogEntry(
             id = UUID.randomUUID().toString(),
@@ -610,6 +849,8 @@ class RobocarViewModel(
     }
 
     override fun onCleared() {
+        heartbeatJob?.cancel()
+        negotiationTimeoutJob?.cancel()
         transport.close()
         super.onCleared()
     }

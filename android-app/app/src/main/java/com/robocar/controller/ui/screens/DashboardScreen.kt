@@ -143,7 +143,7 @@ fun DashboardScreen(
                 gearSpeeds = gearSpeeds,
                 isVi = isVi,
                 onSelectGear = onSelectGear,
-                enabled = state.isMockMode,
+                enabled = state.isMockMode || state.isRobocarV2Mode,
                 modifier = Modifier
                     .width(78.dp)
                     .fillMaxHeight()

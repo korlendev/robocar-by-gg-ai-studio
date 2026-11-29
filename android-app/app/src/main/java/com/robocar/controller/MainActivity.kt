@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        // Legacy firmware has no disconnect watchdog; request logic STOP before leaving the app.
+        // Request protocol STOP before leaving the app; the P6 firmware watchdog is independent.
         viewModel.triggerEmergencyStop()
         super.onPause()
     }

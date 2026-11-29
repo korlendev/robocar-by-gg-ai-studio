@@ -1,0 +1,56 @@
+package com.robocar.controller
+
+import com.robocar.controller.domain.model.DifferentialCommand
+import com.robocar.controller.protocol.InboundMessage
+import com.robocar.controller.protocol.OutboundIntent
+import com.robocar.controller.protocol.RobocarV2ProtocolCodec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RobocarV2ProtocolTest {
+    private val codec = RobocarV2ProtocolCodec()
+
+    @Test
+    fun encodesVersionedLowercaseFramesThatCannotMatchLegacyUppercaseCommands() {
+        val frames = listOf(
+            codec.encode(OutboundIntent.Handshake(2)),
+            codec.encode(OutboundIntent.Drive(7, DifferentialCommand(120, -80))),
+            codec.encode(OutboundIntent.Ping(8)),
+            codec.encode(OutboundIntent.Stop)
+        )
+        assertEquals(
+            listOf("rb2,hello,2\n", "rb2,cmd,7,120,-80\n", "rb2,ping,8\n", "rb2,stop\n"),
+            frames
+        )
+        frames.forEach { frame -> assertFalse(frame.any { it in "FBLRGIHJS" }) }
+    }
+
+    @Test
+    fun encodesDriveValuesWithinFirmwareRange() {
+        assertEquals(
+            "rb2,cmd,65535,255,-255\n",
+            codec.encode(OutboundIntent.Drive(70000, DifferentialCommand(999, -999)))
+        )
+    }
+
+    @Test
+    fun decodesReadyAckPongAndWatchdogStatus() {
+        assertEquals(InboundMessage.Ready("ROBOCAR-UNO", 2), codec.decodeLine("rb2,ready,ROBOCAR-UNO,2"))
+        assertEquals(InboundMessage.Ack(42), codec.decodeLine("rb2,ack,42"))
+        assertEquals(InboundMessage.Pong(43), codec.decodeLine("rb2,pong,43"))
+        assertEquals(
+            InboundMessage.Status("ROBOCAR-P6", 0, 0, false),
+            codec.decodeLine("rb2,status,ROBOCAR-P6,0,0,tripped")
+        )
+    }
+
+    @Test
+    fun rejectsWrongVersionAndMalformedOrOutOfRangeFrames() {
+        assertEquals(InboundMessage.Error("INCOMPATIBLE_FIRMWARE"), codec.decodeLine("rb2,ready,ROBOCAR-UNO,1"))
+        assertEquals(InboundMessage.Error("MALFORMED_ACK"), codec.decodeLine("rb2,ack,0,extra"))
+        assertEquals(InboundMessage.Error("MALFORMED_STATUS"), codec.decodeLine("rb2,status,ROBOCAR-P6,256,0,ok"))
+        assertTrue(codec.decodeLine("not-rb2,ready,ROBOCAR-UNO,2") is InboundMessage.Unknown)
+    }
+}
