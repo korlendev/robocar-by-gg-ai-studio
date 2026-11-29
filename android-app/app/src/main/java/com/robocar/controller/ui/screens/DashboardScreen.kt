@@ -96,7 +96,7 @@ fun DashboardScreen(
                 isVi = isVi,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.92f)
+                    .weight(1.16f)
             )
 
             SpeedometerGauge(
@@ -105,9 +105,10 @@ fun DashboardScreen(
                 activeGear = state.settings.activeGear,
                 isEmergencyStopped = state.isEmergencyStopped,
                 isVi = isVi,
+                isMockMode = state.isMockMode,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.35f)
+                    .weight(1.10f)
             )
 
             BeveledEmergencyStopButton(
