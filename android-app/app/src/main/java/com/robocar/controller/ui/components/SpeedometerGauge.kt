@@ -114,7 +114,7 @@ fun SpeedometerGauge(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isVi) "Đồng hồ tốc độ (Mô phỏng)" else "Speedometer (Simulated)",
+                    text = if (isVi) "Đồng hồ tốc độ" else "Speedometer",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFFE2E8F0),
