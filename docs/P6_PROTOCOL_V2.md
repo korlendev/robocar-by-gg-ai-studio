@@ -2,10 +2,11 @@
 
 ## Status and compatibility
 
-This is a new, separate firmware generation. It does not replace or edit
-the immutable legacy sketch at firmware/legacy/legacy_firmware_as_provided.ino.
-The Android app defaults to Legacy RC Man mode; select ROBOCAR v2 only when
-the separately built P6 sketch has been installed and the hardware has been
+This is a new, separate firmware generation, added as a standalone sketch.
+The legacy .ino source is not present in this repository tree; this PR does not
+replace or modify the legacy firmware file kept with the existing hardware
+project. The Android app defaults to Legacy RC Man mode. Select ROBOCAR v2 only
+when this separate P6 sketch has been installed and the hardware setup has been
 reviewed by an experienced adult.
 
 P6 source paths:
