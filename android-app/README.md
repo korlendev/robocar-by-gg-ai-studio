@@ -1,33 +1,42 @@
 # ROBOCAR Controller — Native Android (Kotlin + Jetpack Compose)
 
-Standalone Gradle Android project (P4 Mock Mode Completion) for controlling a four-wheel Arduino UNO + L298N + HC-05 robot car.
+Standalone Gradle Android project for the Arduino UNO + L298N + HC-05 robot car.
 
-## Project Status (P4)
+## Project Status (P5 Legacy Bluetooth)
 
-- **Active Transport:** `MockBluetoothTransport` (**MOCK MODE** — no real HC-05 hardware connection, no Bluetooth runtime permissions requested).
-- **Simulated Telemetry Only:** Speedometer and Road view are explicitly labeled as simulated (`0..100%` command magnitude and differential wheel preview). No battery, voltage, RPM, or temperature telemetry is fabricated.
-- **Activity Log:** Dedicated `ActivityLogScreen` (`RobocarRoute.LOGS`) displaying `RobocarUiState.logs` with distinguishable category badges (`LINK`, `COMMAND`, `PROTOCOL`, `SAFETY`, `ERROR`), category filters, and a **Clear Log** action.
-- **Standalone Gradle Project:** Includes root `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, and `gradle/wrapper/` configuration so `android-app` opens independently in Android Studio.
+- **Active Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05.
+- **Connection behavior:** user opens the Bluetooth picker and chooses a paired device; the app does not auto-connect or start discovery.
+- **Legacy Adapter:** sends exactly one ASCII character without a line ending: `F/B/L/R/I/G/J/H/S` at 9600 baud.
+- **No motion on connect:** connection sends only `S` to establish logic-stop state; no handshake is sent.
+- **Fixed motor output:** legacy firmware sets PWM to 150/255 and has no speed command. Gear/speed/trim controls are disabled in live legacy mode.
+- **No fabricated telemetry:** voltage/current remain unavailable until sensors and a telemetry protocol are added.
+- **Legacy safety limitation:** firmware has no ACK, heartbeat, disconnect timeout or watchdog. A lost Bluetooth link may leave the last movement command latched. `S` is logic stop, not a physical power cutoff. Keep physical power isolation accessible during any later test.
 
-## Architecture (MVVM)
+## Architecture
 
-- `domain/` — Pure Kotlin models (`RobocarModels.kt`) and `DriveMixer` differential-drive kinematics.
-- `protocol/` — `RobocarProtocol.kt`:
-  - `SharedDraftProtocolCodec` preserved as **Draft v1** (`HELLO`, `CMD`, `PING`, `STOP`).
-  - `LegacyFirmwareReference` documents that the existing `.ino` firmware uses single-character commands `F/B/L/R/I/G/J/H/S` at `9600` baud with speed **fixed at PWM 150**. Draft v1 is **not compatible** with legacy firmware.
-- `bluetooth/` — `BluetoothTransport` interface:
-  - `MockBluetoothTransport` — Active demo transport with clearly labeled demo devices (`DEMO HC-05-...`).
-  - `AndroidClassicBluetoothTransport` — Native RFCOMM/SPP client (kept **inactive** during P4; do not activate until P5/P6 firmware & hardware checks).
-- `ui/viewmodel/` — `RobocarViewModel` managing `StateFlow<RobocarUiState>`, `MOCK MODE` state, STOP latching, settings, and event logs.
-- `ui/screens/` & `ui/components/` — Material 3 Jetpack Compose screens (`DashboardScreen`, `ActivityLogScreen`, `SettingsScreen`, `BluetoothDeviceSheet`).
+- `domain/` — Pure Kotlin models and differential-drive preview calculations.
+- `protocol/RobocarProtocol.kt` — Shared Draft v1 codec retained for Mock Mode only; not compatible with the legacy sketch.
+- `protocol/LegacyFirmwareCommandAdapter.kt` — Maps eight directions and idle state to the legacy one-byte command alphabet.
+- `bluetooth/AndroidClassicBluetoothTransport.kt` — Native RFCOMM/SPP socket. Blocking socket I/O runs on `Dispatchers.IO`.
+- `bluetooth/MockBluetoothTransport.kt` — Retained for demo/tests; not the active transport.
+- `ui/viewmodel/` — StateFlow, transport events, serialized writes and STOP handling.
+- `ui/screens/` and `ui/components/` — Compose cockpit, paired-device dialog, settings and activity log.
 
-## Opening & Building in Android Studio
+## Bluetooth permissions and connection
 
-1. Open the `android-app/` folder directly in Android Studio (AGP `8.8.0`, Kotlin `2.1.10`, Gradle `8.10.2`, JDK `17`).
-2. Let Android Studio sync Gradle (or generate `gradle/wrapper/gradle-wrapper.jar` via `gradle wrapper` locally if running `./gradlew assembleDebug` from CLI).
+- Android 12+ requests `BLUETOOTH_CONNECT` only after the user opens the Bluetooth device picker.
+- Android 11 and lower use the legacy install-time `BLUETOOTH` permission.
+- The app uses already-paired devices; it does not request scan/location permission or initiate discovery.
+- Pair HC-05 in Android Bluetooth settings first, then select it in the app. SPP UUID: `00001101-0000-1000-8000-00805F9B34FB`.
 
-## Cloud APK build
+## Build
 
-The repository workflow `.github/workflows/robocar-android-apk.yml` builds this project on GitHub Actions using JDK 17, the pinned Gradle 8.10.2 runner installation and Android SDK 35. It verifies the checked-in Gradle Wrapper scripts and properties, runs `testDebugUnitTest` and `assembleDebug`, then publishes the Debug APK as the `robocar-controller-debug-apk` workflow artifact. The Gradle Wrapper JAR is not currently checked into the repository; CI does not depend on it because the runner invokes its pinned Gradle installation directly.
+Open the `android-app/` directory in Android Studio (AGP 8.8.0, Kotlin 2.1.10, Gradle 8.10.2, JDK 17), or use `.github/workflows/robocar-android-apk.yml`.
 
-The Android UI source is not rewritten by the build workflow. The active transport remains `MockBluetoothTransport`; real HC-05 RFCOMM transport remains inactive.
+CI runs `testDebugUnitTest` and `assembleDebug`, then uploads `app-debug.apk` as `robocar-controller-debug-apk`.
+
+## Deferred
+
+- Voltage/current telemetry and sensors.
+- New versioned firmware protocol, ACK, heartbeat, watchdog and configurable speed.
+- Editing or replacing the archived legacy Arduino sketch.

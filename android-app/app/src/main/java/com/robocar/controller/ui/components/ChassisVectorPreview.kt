@@ -1,9 +1,10 @@
 package com.robocar.controller.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -48,6 +49,7 @@ import com.robocar.controller.ui.theme.BorderSlate
 import com.robocar.controller.ui.theme.SafetyCrimson
 import com.robocar.controller.ui.theme.StatusAmber
 import com.robocar.controller.ui.theme.SurfacePanel
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private fun wheelTone(value: Int, stopped: Boolean): Color = when {
@@ -111,12 +113,19 @@ fun RoadSimulationCard(
         }
     }
 
+    val maxDriveMagnitude = maxOf(abs(command.left), abs(command.right)).toFloat()
+    val roadDurationMillis = if (maxDriveMagnitude > 0f) {
+        (((1f - (maxDriveMagnitude / 255f) * 0.72f).coerceAtLeast(0.22f)) * 1000f).roundToInt()
+    } else {
+        650
+    }
+
     val infiniteTransition = rememberInfiniteTransition(label = "roadScroll")
     val scrollPhase by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520, easing = LinearEasing),
+            animation = tween(durationMillis = roadDurationMillis, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "laneDashPhase"
@@ -124,27 +133,37 @@ fun RoadSimulationCard(
 
     val tiltDeg by animateFloatAsState(
         targetValue = if (isTurningLeft) -11f else if (isTurningRight) 11f else 0f,
-        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "carTilt"
     )
     val shiftX by animateFloatAsState(
         targetValue = if (isTurningLeft) -10f else if (isTurningRight) 10f else 0f,
-        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "carShiftX"
     )
     val shiftY by animateFloatAsState(
         targetValue = if (isForward) -4f else if (isReverse) 4f else 0f,
-        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "carShiftY"
     )
     val headlightAlpha by animateFloatAsState(
         targetValue = if (isForward && !isEmergencyStopped) 1f else 0f,
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = 220),
         label = "headlightBeam"
     )
 
-    val leftWheel = wheelTone(command.left, isEmergencyStopped)
-    val rightWheel = wheelTone(command.right, isEmergencyStopped)
+    val leftWheelTarget = wheelTone(command.left, isEmergencyStopped)
+    val rightWheelTarget = wheelTone(command.right, isEmergencyStopped)
+    val leftWheel by animateColorAsState(
+        targetValue = leftWheelTarget,
+        animationSpec = tween(durationMillis = 220),
+        label = "leftWheelColor"
+    )
+    val rightWheel by animateColorAsState(
+        targetValue = rightWheelTarget,
+        animationSpec = tween(durationMillis = 220),
+        label = "rightWheelColor"
+    )
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -174,7 +193,7 @@ fun RoadSimulationCard(
                     color = Color(0xFFF8FAFC)
                 )
                 Text(
-                    text = "Max ±$effectiveCeiling · SIM",
+                    text = "Max ±$effectiveCeiling",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     color = AccentCyan
@@ -199,7 +218,7 @@ fun RoadSimulationCard(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    val roadW = minOf(size.width * 0.66f, 220.dp.toPx())
+                    val roadW = minOf(size.width * 0.74f, 250.dp.toPx())
                     val roadLeft = (size.width - roadW) / 2f
 
                     // Asphalt road bed
@@ -258,9 +277,14 @@ fun RoadSimulationCard(
 
                     // Detailed top-down robot car vector scaled to viewport height (density-independent)
                     val heightDp = size.height / density
-                    val unit = ((heightDp / 118f).coerceIn(0.55f, 1.45f)) * density
+                    // Use the expanded road viewport to draw a substantially larger vehicle.
+                    val unit = ((heightDp / 78f).coerceIn(0.75f, 2.0f)) * density
+                    val densityScale = density
                     withTransform({
-                        translate(left = center.x + shiftX * density * 0.7f, top = center.y + shiftY * density * 0.7f)
+                        translate(
+                            left = center.x + shiftX * densityScale * 0.7f,
+                            top = center.y + shiftY * densityScale * 0.7f
+                        )
                         rotate(degrees = tiltDeg, pivot = Offset.Zero)
                     }) {
                         // Headlight beams when moving forward

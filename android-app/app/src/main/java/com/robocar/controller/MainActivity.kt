@@ -4,17 +4,20 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,8 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import com.robocar.controller.bluetooth.AndroidClassicBluetoothTransport
 import com.robocar.controller.bluetooth.BluetoothTransport
-import com.robocar.controller.bluetooth.MockBluetoothTransport
 import com.robocar.controller.ui.components.BluetoothDeviceSheet
 import com.robocar.controller.ui.components.RobocarTopBar
 import com.robocar.controller.ui.screens.ActivityLogScreen
@@ -43,8 +46,10 @@ enum class RobocarRoute(val label: String) {
 
 class MainActivity : ComponentActivity() {
 
-    // P4 Mock Mode: keep MockBluetoothTransport active; do NOT activate AndroidClassicBluetoothTransport.
-    private val transport: BluetoothTransport by lazy { MockBluetoothTransport() }
+    // P5 live mode: connect only to an already-paired HC-05 after explicit user selection.
+    private val transport: BluetoothTransport by lazy {
+        AndroidClassicBluetoothTransport(applicationContext)
+    }
 
     private val viewModel: RobocarViewModel by viewModels {
         RobocarViewModel.Factory(transport)
@@ -61,9 +66,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (!transport.isMock) {
-            ensureBluetoothPermissions()
-        }
+        hideSystemBars()
+        // Ask for Bluetooth permission only after the user opens the device picker.
 
         setContent {
             RobocarTheme {
@@ -76,6 +80,25 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    override fun onPause() {
+        // Legacy firmware has no disconnect watchdog; request logic STOP before leaving the app.
+        viewModel.triggerEmergencyStop()
+        super.onPause()
+    }
+
+    private fun hideSystemBars() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -114,43 +137,49 @@ private fun RobocarAppShell(
 
     Scaffold(
         containerColor = BgCanvas,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             RobocarTopBar(
                 state = state,
                 activeRoute = route,
                 onSelectRoute = { route = it },
                 onSelectControlMode = viewModel::selectControlMode,
-                onOpenBluetooth = openBluetoothDialog,
-                modifier = Modifier.windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                )
+                onOpenBluetooth = openBluetoothDialog
             )
         }
     ) { padding ->
         val contentModifier = Modifier.padding(padding)
-        when (route) {
-            RobocarRoute.CONTROL -> DashboardScreen(
-                state = state,
-                modifier = contentModifier,
-                onThrottleChange = viewModel::setThrottleAxis,
-                onSteeringChange = viewModel::setSteeringAxis,
-                onSelectGear = viewModel::selectGear,
-                onEmergencyStop = viewModel::triggerEmergencyStop
-            )
-            RobocarRoute.LOGS -> ActivityLogScreen(
-                state = state,
-                modifier = contentModifier,
-                onClearLogs = viewModel::clearLogs
-            )
-            RobocarRoute.SETTINGS -> SettingsScreen(
-                state = state,
-                modifier = contentModifier,
-                onLanguageChange = viewModel::updateLanguage,
-                onDefaultModeChange = viewModel::updateDefaultControlMode,
-                onTrimChange = viewModel::updateTrimOffset,
-                onReset = viewModel::resetSettings
-            )
+        AnimatedContent(
+            targetState = route,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(180)) togetherWith
+                    fadeOut(animationSpec = tween(140))
+            },
+            label = "robocarScreenTransition"
+        ) { targetRoute ->
+            when (targetRoute) {
+                RobocarRoute.CONTROL -> DashboardScreen(
+                    state = state,
+                    modifier = contentModifier,
+                    onThrottleChange = viewModel::setThrottleAxis,
+                    onSteeringChange = viewModel::setSteeringAxis,
+                    onSelectGear = viewModel::selectGear,
+                    onEmergencyStop = viewModel::triggerEmergencyStop
+                )
+                RobocarRoute.LOGS -> ActivityLogScreen(
+                    state = state,
+                    modifier = contentModifier,
+                    onClearLogs = viewModel::clearLogs
+                )
+                RobocarRoute.SETTINGS -> SettingsScreen(
+                    state = state,
+                    modifier = contentModifier,
+                    onLanguageChange = viewModel::updateLanguage,
+                    onDefaultModeChange = viewModel::updateDefaultControlMode,
+                    onTrimChange = viewModel::updateTrimOffset,
+                    onReset = viewModel::resetSettings
+                )
+            }
         }
     }
 

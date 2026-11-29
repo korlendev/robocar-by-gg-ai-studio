@@ -1,5 +1,7 @@
 package com.robocar.controller.ui.screens
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,7 +96,7 @@ fun DashboardScreen(
                 isVi = isVi,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.92f)
+                    .weight(1.16f)
             )
 
             SpeedometerGauge(
@@ -103,9 +105,10 @@ fun DashboardScreen(
                 activeGear = state.settings.activeGear,
                 isEmergencyStopped = state.isEmergencyStopped,
                 isVi = isVi,
+                isMockMode = state.isMockMode,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.35f)
+                    .weight(1.10f)
             )
 
             BeveledEmergencyStopButton(
@@ -140,6 +143,7 @@ fun DashboardScreen(
                 gearSpeeds = gearSpeeds,
                 isVi = isVi,
                 onSelectGear = onSelectGear,
+                enabled = state.isMockMode,
                 modifier = Modifier
                     .width(78.dp)
                     .fillMaxHeight()
@@ -157,7 +161,11 @@ private fun BeveledEmergencyStopButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val faceOffsetY = if (pressed) 2.dp else 0.dp
+    val faceOffsetY by animateDpAsState(
+        targetValue = if (pressed) 2.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f),
+        label = "emergencyStopPress"
+    )
 
     Box(
         modifier = modifier

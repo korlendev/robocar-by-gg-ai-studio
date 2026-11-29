@@ -1,8 +1,7 @@
 package com.robocar.controller.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -54,6 +53,7 @@ import kotlin.math.sin
 
 private const val GAUGE_START_DEG = 150f
 private const val GAUGE_SWEEP_DEG = 240f
+private const val LEGACY_PWM_PERCENT = 150f / 255f * 100f
 
 private fun resolveSpeedColor(livePercent: Float, stopped: Boolean): Color = when {
     stopped -> SafetyCrimson
@@ -69,22 +69,29 @@ fun SpeedometerGauge(
     activeGear: Int,
     isEmergencyStopped: Boolean,
     isVi: Boolean,
+    isMockMode: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val rawLivePercent = if (isEmergencyStopped) {
-        0f
+    val displayLimitPercent = if (isMockMode) {
+        targetLimitPercent.coerceIn(0, 100).toFloat()
     } else {
-        ((max(abs(command.left), abs(command.right)) / 255f) * 100f).coerceIn(0f, 100f)
+        LEGACY_PWM_PERCENT
+    }
+    val rawLivePercent = when {
+        isEmergencyStopped -> 0f
+        isMockMode -> ((max(abs(command.left), abs(command.right)) / 255f) * 100f).coerceIn(0f, 100f)
+        command.left != 0 || command.right != 0 -> LEGACY_PWM_PERCENT
+        else -> 0f
     }
 
     val animatedLive by animateFloatAsState(
         targetValue = rawLivePercent,
-        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f),
         label = "speedLive"
     )
     val animatedLimit by animateFloatAsState(
-        targetValue = targetLimitPercent.coerceIn(0, 100).toFloat(),
-        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        targetValue = displayLimitPercent,
+        animationSpec = spring(dampingRatio = 0.94f, stiffness = 360f),
         label = "speedLimit"
     )
 
@@ -114,7 +121,7 @@ fun SpeedometerGauge(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isVi) "Đồng hồ tốc độ (Mô phỏng)" else "Speedometer (Simulated)",
+                    text = if (isVi) "Đồng hồ tốc độ" else "Speedometer",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFFE2E8F0),
@@ -126,28 +133,38 @@ fun SpeedometerGauge(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = if (isVi) "Giới hạn: $targetLimitPercent%" else "Limit: $targetLimitPercent%",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = AccentCyan.copy(alpha = 0.9f)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = AccentCyan.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f)),
-                        modifier = Modifier.size(18.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "$activeGear",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = AccentCyan
-                            )
+                    if (isMockMode) {
+                        Text(
+                            text = if (isVi) "Giới hạn: $targetLimitPercent%" else "Limit: $targetLimitPercent%",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AccentCyan.copy(alpha = 0.9f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = AccentCyan.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f)),
+                            modifier = Modifier.size(18.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "$activeGear",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = AccentCyan
+                                )
+                            }
                         }
+                    } else {
+                        Text(
+                            text = if (isVi) "PWM CỐ ĐỊNH: 150" else "FIXED PWM: 150",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = StatusAmber
+                        )
                     }
                 }
             }
@@ -227,7 +244,7 @@ fun SpeedometerGauge(
                         val isMajor = tickVal % 10 == 0
                         val isQuarter = tickVal % 25 == 0
                         val isRedline = tickVal >= 80
-                        val isWithinLimit = tickVal <= targetLimitPercent
+                        val isWithinLimit = tickVal <= displayLimitPercent
                         val angleRad = ((GAUGE_START_DEG + (tickVal / 100f) * GAUGE_SWEEP_DEG) * PI / 180.0).toFloat()
 
                         val outerR = radius - 5f * scale
@@ -333,28 +350,13 @@ fun SpeedometerGauge(
                         style = Stroke(width = (2f * scale).coerceAtLeast(1.5f * density))
                     )
 
-                    // 7. Center-Bottom Digital % Readout inside dial opening
-                    val centerPercentStyle = TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = (13.5f * scaleDp).coerceIn(10f, 17f).sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isEmergencyStopped) Color(0xFFFB7185) else Color(0xFFF8FAFC)
-                    )
-                    val pctLayout = textMeasurer.measure("$shownPercent%", style = centerPercentStyle)
-                    drawText(
-                        textLayoutResult = pctLayout,
-                        topLeft = Offset(
-                            x = arcCenter.x - pctLayout.size.width / 2f,
-                            y = (arcCenter.y + radius * 0.56f).coerceAtMost(size.height - pctLayout.size.height)
-                        )
-                    )
                 }
 
                 // Vertical Divider + Compact Right-Side Telemetry
                 Row(
                     modifier = Modifier
                         .height(IntrinsicSize.Min)
-                        .widthIn(min = 76.dp),
+                        .widthIn(min = 96.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -367,6 +369,17 @@ fun SpeedometerGauge(
                         modifier = Modifier.padding(start = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        Text(
+                            text = if (isMockMode) {
+                                if (isVi) "ĐẦU RA" else "OUTPUT"
+                            } else {
+                                if (isVi) "PWM LỆNH" else "PWM CMD"
+                            },
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF94A3B8),
+                            maxLines = 1
+                        )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 text = "$shownPercent",
@@ -385,23 +398,49 @@ fun SpeedometerGauge(
                                 modifier = Modifier.padding(start = 1.dp, bottom = 1.dp)
                             )
                         }
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            Text(
+                                text = if (isVi) "ĐIỆN ÁP" else "VOLTAGE",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "--.- V",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFE2E8F0),
+                                maxLines = 1
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            Text(
+                                text = if (isVi) "DÒNG ĐIỆN" else "CURRENT",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "--.-- A",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFE2E8F0),
+                                maxLines = 1
+                            )
+                        }
                         Text(
-                            text = "${if (isVi) "Số" else "Gear"} $activeGear · $targetLimitPercent%",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AccentCyan.copy(alpha = 0.9f),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = if (isEmergencyStopped) {
-                                "STOP · L:0 R:0"
+                            text = if (isMockMode) {
+                                if (isVi) "CHỈ MÔ PHỎNG" else "SIM · NO SENSOR"
                             } else {
-                                "L:${command.left} · R:${command.right}"
+                                if (isVi) "CHƯA CÓ TELEMETRY" else "NO TELEMETRY"
                             },
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            color = if (isEmergencyStopped) SafetyCrimson else Color(0xFF94A3B8),
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = StatusAmber,
                             maxLines = 1
                         )
                     }

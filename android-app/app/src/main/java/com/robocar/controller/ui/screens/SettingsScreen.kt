@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -28,7 +29,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +71,11 @@ fun SettingsScreen(
         if (useSideBySide) {
             // Canonical 2-card side-by-side (6 : 6) layout matching src/components/SettingsScreen.tsx
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .widthIn(max = 900.dp)
+                    .fillMaxWidth()
+                    .height(244.dp)
+                    .align(Alignment.TopCenter),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 LanguageAndModeCard(
@@ -82,6 +90,7 @@ fun SettingsScreen(
                 TrimAndResetCard(
                     state = state,
                     isVi = isVi,
+                    isMockMode = state.isMockMode,
                     onTrimChange = onTrimChange,
                     onReset = onReset,
                     modifier = Modifier
@@ -106,6 +115,7 @@ fun SettingsScreen(
                 TrimAndResetCard(
                     state = state,
                     isVi = isVi,
+                    isMockMode = state.isMockMode,
                     onTrimChange = onTrimChange,
                     onReset = onReset,
                     modifier = Modifier.fillMaxWidth()
@@ -229,6 +239,7 @@ private fun LanguageAndModeCard(
 private fun TrimAndResetCard(
     state: RobocarUiState,
     isVi: Boolean,
+    isMockMode: Boolean,
     onTrimChange: (Int) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
@@ -276,6 +287,7 @@ private fun TrimAndResetCard(
                 Slider(
                     value = trim.toFloat(),
                     onValueChange = { onTrimChange(it.roundToInt()) },
+                    enabled = isMockMode,
                     valueRange = -30f..30f,
                     colors = SliderDefaults.colors(
                         thumbColor = AccentCyan,
@@ -291,7 +303,7 @@ private fun TrimAndResetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isVi) "Giảm Trái (-30%)" else "Reduce Left (-30%)",
+                        text = if (isVi) "Trim Trái (-30%)" else "Trim Left (-30%)",
                         fontSize = 11.sp,
                         color = Color(0xFF64748B)
                     )
@@ -302,11 +314,11 @@ private fun TrimAndResetCard(
                         color = AccentCyan,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .clickable { onTrimChange(0) }
+                            .clickable(enabled = isMockMode) { onTrimChange(0) }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                     Text(
-                        text = if (isVi) "Giảm Phải (+30%)" else "Reduce Right (+30%)",
+                        text = if (isVi) "Trim Phải (+30%)" else "Trim Right (+30%)",
                         fontSize = 11.sp,
                         color = Color(0xFF64748B)
                     )
@@ -322,17 +334,17 @@ private fun TrimAndResetCard(
                     color = Color(0xFF94A3B8),
                     modifier = Modifier.padding(top = 4.dp)
                 )
-
-                if (abs(trim) > 0) {
+                if (!isMockMode) {
                     Text(
-                        text = if (trim > 0) {
-                            if (isVi) "Bù phải: giảm bánh phải $trim%" else "Right compensation: -$trim%"
+                        text = if (isVi) {
+                            "Firmware legacy cố định PWM 150; Trim chỉ có tác dụng trong mô phỏng."
                         } else {
-                            if (isVi) "Bù trái: giảm bánh trái ${abs(trim)}%" else "Left compensation: -${abs(trim)}%"
+                            "Legacy firmware is fixed at PWM 150; trim applies to simulation only."
                         },
-                        fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = AccentCyan.copy(alpha = 0.8f)
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFFBBF24),
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
@@ -394,27 +406,35 @@ private fun TactileSettingChoice(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val backgroundColor by animateColorAsState(
+        targetValue = if (selected) AccentCyan.copy(alpha = 0.18f) else Color(0xFF070A10),
+        animationSpec = tween(durationMillis = 220),
+        label = "settingChoiceBackground"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) AccentCyan else Color(0xFF1E293B),
+        animationSpec = tween(durationMillis = 220),
+        label = "settingChoiceBorder"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFFA5F3FC) else Color(0xFF94A3B8),
+        animationSpec = tween(durationMillis = 220),
+        label = "settingChoiceText"
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(38.dp)
+            .height(42.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(
-                color = if (selected) AccentCyan.copy(alpha = 0.18f) else Color(0xFF070A10),
-                shape = RoundedCornerShape(10.dp)
-            )
-            .border(
-                width = 1.5.dp,
-                color = if (selected) AccentCyan else Color(0xFF1E293B),
-                shape = RoundedCornerShape(10.dp)
-            )
+            .background(backgroundColor, RoundedCornerShape(10.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
     ) {
         Text(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = if (selected) Color(0xFFA5F3FC) else Color(0xFF94A3B8)
+            color = textColor
         )
     }
 }

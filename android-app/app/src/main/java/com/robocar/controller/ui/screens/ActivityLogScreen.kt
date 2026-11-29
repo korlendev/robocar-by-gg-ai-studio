@@ -237,14 +237,34 @@ fun ActivityLogScreen(
                     )
                 }
                 Text(
-                    text = if (isVi) {
-                        "Legacy .ino: dùng ký tự ${LegacyFirmwareReference.LEGACY_COMMAND_CHARS.joinToString("/")} (${LegacyFirmwareReference.UART_BAUD_RATE} baud), tốc độ cố định PWM ${LegacyFirmwareReference.FIXED_PWM_DUTY}. Giao thức Draft v1 chưa tương thích firmware legacy."
+                    text = if (state.isMockMode) {
+                        if (isVi) {
+                            "Legacy .ino: dùng ký tự ${LegacyFirmwareReference.LEGACY_COMMAND_CHARS.joinToString("/")} (${LegacyFirmwareReference.UART_BAUD_RATE} baud), PWM cố định ${LegacyFirmwareReference.FIXED_PWM_DUTY}. Draft v1 không tương thích firmware legacy."
+                        } else {
+                            LegacyFirmwareReference.SUMMARY
+                        }
                     } else {
-                        LegacyFirmwareReference.SUMMARY
+                        if (isVi) {
+                            "Legacy Adapter đang hoạt động: F/B/L/R/I/G/J/H/S · 9600 baud · PWM cố định 150. Không ACK, telemetry hoặc watchdog."
+                        } else {
+                            "Legacy Adapter active: F/B/L/R/I/G/J/H/S · 9600 baud · fixed PWM 150. No ACK, telemetry or watchdog."
+                        }
                     },
                     fontSize = 10.sp,
                     color = Color(0xFFCBD5E1)
                 )
+                if (!state.isMockMode) {
+                    Text(
+                        text = if (isVi) {
+                            "Cảnh báo: mất Bluetooth có thể không dừng lệnh motor cuối. S chỉ dừng logic, không thay thế ngắt nguồn vật lý."
+                        } else {
+                            "Warning: Bluetooth loss may not stop the last motor command. S is logic stop, not a physical power cutoff."
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = StatusAmber
+                    )
+                }
             }
         }
     }
