@@ -36,6 +36,11 @@ void stopMotors() {
 
 void setChannel(int16_t value, uint8_t enablePin, uint8_t inputA, uint8_t inputB) {
   const int16_t bounded = constrain(value, -255, 255);
+
+  // Remove drive before changing direction to avoid switching the bridge
+  // direction while the previous PWM duty is still applied.
+  analogWrite(enablePin, 0);
+
   if (bounded > 0) {
     digitalWrite(inputA, HIGH);
     digitalWrite(inputB, LOW);
@@ -108,11 +113,21 @@ bool parseSignedPwm(const char* text, int16_t* value) {
 
 bool isNewSequence(uint16_t candidate) {
   if (!hasLastSequence) return true;
-  // Signed subtraction handles wrap from 65535 back to 1.
-  return (int16_t)(candidate - lastSequence) > 0;
+
+  // Unsigned modular distance handles 65535 -> 1 without relying on
+  // implementation-defined conversion of an out-of-range value to int16_t.
+  const uint16_t delta = (uint16_t)(candidate - lastSequence);
+  return delta > 0 && delta < 0x8000U;
 }
 
 void processFrame(char* frame) {
+  const size_t frameSize = strlen(frame);
+  if (frameSize == 0 || frame[0] == ',' || frame[frameSize - 1] == ',' ||
+      strstr(frame, ",,") != NULL) {
+    sendError(F("MALFORMED_FRAME"));
+    return;
+  }
+
   char* tokens[6] = { NULL, NULL, NULL, NULL, NULL, NULL };
   uint8_t count = 0;
   char* savePointer = NULL;
@@ -125,13 +140,17 @@ void processFrame(char* frame) {
   if (count < 2 || strcmp(tokens[0], "rb2") != 0) return;
 
   if (strcmp(tokens[1], "hello") == 0) {
+    // Any renegotiation first forces outputs to zero and drops the prior
+    // session, including when the requested protocol version is invalid.
+    stopMotors();
+    sessionActive = false;
+    hasLastSequence = false;
+
     if (count != 3 || strcmp(tokens[2], "2") != 0) {
       sendError(F("VERSION"));
       return;
     }
-    stopMotors();
     sessionActive = true;
-    hasLastSequence = false;
     lastHostFrameAt = millis();
     sendReady();
     return;
