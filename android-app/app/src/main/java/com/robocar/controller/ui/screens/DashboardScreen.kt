@@ -1046,51 +1046,58 @@ private fun GearShifterPanel(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(9.dp))
-                        .background(Color(0xFF05080F))
-                        .pointerInput(maxHeight) {
-                            detectTapGestures { offset ->
-                                val progress = (offset.y / size.height).coerceIn(0f, 1f)
-                                val gear = (4 - (progress * 3f).roundToInt()).coerceIn(1, 4)
-                                onSelectGear(gear)
-                            }
-                        }
-                        .pointerInput(maxHeight) {
-                            detectDragGestures(
-                                onDrag = { change, _ ->
-                                    change.consume()
-                                    val progress = (change.position.y / size.height).coerceIn(0f, 1f)
+                        .background(Color(0xFF05080F)),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    val railHeight = maxHeight
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(railHeight) {
+                                detectTapGestures { offset ->
+                                    val progress = (offset.y / size.height).coerceIn(0f, 1f)
                                     val gear = (4 - (progress * 3f).roundToInt()).coerceIn(1, 4)
                                     onSelectGear(gear)
                                 }
-                            )
-                        },
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    Box(
-                        Modifier
-                            .width(4.dp)
-                            .fillMaxHeight()
-                            .background(Color(0xFF334155), RoundedCornerShape(2.dp))
-                    )
-                    val progress = (4 - activeGear).coerceIn(0, 3) / 3f
-                    Box(
-                        modifier = Modifier
-                            .offset(y = (maxHeight - 25.dp).coerceAtLeast(0.dp) * progress)
-                            .size(width = 27.dp, height = 25.dp)
-                            .background(
-                                if (activeGear == 4) StatusAmber else AccentCyan,
-                                RoundedCornerShape(7.dp)
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(7.dp)),
-                        contentAlignment = Alignment.Center
+                            }
+                            .pointerInput(railHeight) {
+                                detectDragGestures(
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val progress = (change.position.y / size.height).coerceIn(0f, 1f)
+                                        val gear = (4 - (progress * 3f).roundToInt()).coerceIn(1, 4)
+                                        onSelectGear(gear)
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        Text(
-                            text = "$activeGear",
-                            color = Color(0xFF061019),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
+                        Box(
+                            Modifier
+                                .width(4.dp)
+                                .fillMaxHeight()
+                                .background(Color(0xFF334155), RoundedCornerShape(2.dp))
                         )
+                        val progress = (4 - activeGear).coerceIn(0, 3) / 3f
+                        Box(
+                            modifier = Modifier
+                                .offset(y = (maxHeight - 25.dp).coerceAtLeast(0.dp) * progress)
+                                .size(width = 27.dp, height = 25.dp)
+                                .background(
+                                    if (activeGear == 4) StatusAmber else AccentCyan,
+                                    RoundedCornerShape(7.dp)
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(7.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$activeGear",
+                                color = Color(0xFF061019),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                     }
                 }
 
