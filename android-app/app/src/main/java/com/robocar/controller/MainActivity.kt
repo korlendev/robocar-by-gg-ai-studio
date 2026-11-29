@@ -4,6 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -129,28 +134,37 @@ private fun RobocarAppShell(
         }
     ) { padding ->
         val contentModifier = Modifier.padding(padding)
-        when (route) {
-            RobocarRoute.CONTROL -> DashboardScreen(
-                state = state,
-                modifier = contentModifier,
-                onThrottleChange = viewModel::setThrottleAxis,
-                onSteeringChange = viewModel::setSteeringAxis,
-                onSelectGear = viewModel::selectGear,
-                onEmergencyStop = viewModel::triggerEmergencyStop
-            )
-            RobocarRoute.LOGS -> ActivityLogScreen(
-                state = state,
-                modifier = contentModifier,
-                onClearLogs = viewModel::clearLogs
-            )
-            RobocarRoute.SETTINGS -> SettingsScreen(
-                state = state,
-                modifier = contentModifier,
-                onLanguageChange = viewModel::updateLanguage,
-                onDefaultModeChange = viewModel::updateDefaultControlMode,
-                onTrimChange = viewModel::updateTrimOffset,
-                onReset = viewModel::resetSettings
-            )
+        AnimatedContent(
+            targetState = route,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(180)) togetherWith
+                    fadeOut(animationSpec = tween(140))
+            },
+            label = "robocarScreenTransition"
+        ) { targetRoute ->
+            when (targetRoute) {
+                RobocarRoute.CONTROL -> DashboardScreen(
+                    state = state,
+                    modifier = contentModifier,
+                    onThrottleChange = viewModel::setThrottleAxis,
+                    onSteeringChange = viewModel::setSteeringAxis,
+                    onSelectGear = viewModel::selectGear,
+                    onEmergencyStop = viewModel::triggerEmergencyStop
+                )
+                RobocarRoute.LOGS -> ActivityLogScreen(
+                    state = state,
+                    modifier = contentModifier,
+                    onClearLogs = viewModel::clearLogs
+                )
+                RobocarRoute.SETTINGS -> SettingsScreen(
+                    state = state,
+                    modifier = contentModifier,
+                    onLanguageChange = viewModel::updateLanguage,
+                    onDefaultModeChange = viewModel::updateDefaultControlMode,
+                    onTrimChange = viewModel::updateTrimOffset,
+                    onReset = viewModel::resetSettings
+                )
+            }
         }
     }
 
