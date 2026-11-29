@@ -74,7 +74,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .widthIn(max = 900.dp)
                     .fillMaxWidth()
-                    .height(214.dp)
+                    .height(244.dp)
                     .align(Alignment.TopCenter),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -140,8 +140,8 @@ private fun LanguageAndModeCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +257,7 @@ private fun TrimAndResetCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -408,7 +408,7 @@ private fun TactileSettingChoice(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(38.dp)
+            .height(42.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(backgroundColor, RoundedCornerShape(10.dp))
             .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
