@@ -416,7 +416,7 @@ class RobocarViewModel(
                 if (_uiState.value.isProtocolReady &&
                     v2DriveRateLimiter.shouldSend(cmd, System.nanoTime() / 1_000_000L)
                 ) {
-                    sendFrame(v2Codec.encode(OutboundIntent.Drive(nextSeq(), cmd)))
+                    sendV2SequencedFrame { seq -> OutboundIntent.Drive(seq, cmd) }
                 }
             } else {
                 val resolved = if (direction != DpadDirection.IDLE) direction
@@ -530,7 +530,7 @@ class RobocarViewModel(
                 sendFrame(codec.encode(OutboundIntent.Ping(seq)))
             }
             _uiState.value.settings.firmwareProtocolMode == FirmwareProtocolMode.ROBOCAR_V2 -> {
-                if (_uiState.value.isProtocolReady) sendFrame(v2Codec.encode(OutboundIntent.Ping(nextSeq())))
+                if (_uiState.value.isProtocolReady) sendV2SequencedFrame { seq -> OutboundIntent.Ping(seq) }
             }
             else -> appendLog(
                 LogCategory.PROTOCOL,
@@ -585,7 +585,7 @@ class RobocarViewModel(
                     transport.disconnect("P6 heartbeat response timeout")
                     break
                 }
-                sendFrame(v2Codec.encode(OutboundIntent.Ping(nextSeq())))
+                sendV2SequencedFrame { seq -> OutboundIntent.Ping(seq) }
             }
         }
     }
@@ -818,6 +818,30 @@ class RobocarViewModel(
                 }
             }.onFailure { err ->
                 appendLog(LogCategory.ERROR, "Write failed", err.message)
+            }
+        }
+    }
+
+    /**
+     * Allocate sequence numbers only after acquiring the same mutex that
+     * serializes Bluetooth writes. This guarantees sequence order matches
+     * the actual byte-frame order even when joystick and heartbeat race.
+     */
+    private fun sendV2SequencedFrame(intentFactory: (Int) -> OutboundIntent) {
+        viewModelScope.launch {
+            runCatching {
+                transportWriteMutex.withLock {
+                    val frame = v2Codec.encode(intentFactory(nextSeq()))
+                    transport.send(frame)
+                }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(diagnostics = it.diagnostics.copy(
+                        framesSent = it.diagnostics.framesSent + 1
+                    ))
+                }
+            }.onFailure { err ->
+                appendLog(LogCategory.ERROR, "P6 write failed", err.message)
             }
         }
     }
