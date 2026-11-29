@@ -71,13 +71,14 @@ fun GearShifter(
     gearSpeeds: Map<Int, Int>,
     isVi: Boolean,
     onSelectGear: (Int) -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var draggingProgress by remember { mutableStateOf<Float?>(null) }
     var activeGearState by remember { mutableStateOf(activeGear) }
     activeGearState = activeGear
 
-    val targetProgress = draggingProgress ?: gearToProgress(activeGear)
+    val targetProgress = if (enabled) draggingProgress ?: gearToProgress(activeGear) else gearToProgress(activeGear)
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
         animationSpec = if (draggingProgress != null) {
@@ -89,7 +90,7 @@ fun GearShifter(
     )
 
     val fillRatio = (1f - animatedProgress).coerceIn(0f, 1f)
-    val isSportGear = activeGear == 4
+    val isSportGear = enabled && activeGear == 4
     val activeLimit = gearSpeeds[activeGear] ?: (activeGear * 25)
 
     Surface(
@@ -117,7 +118,7 @@ fun GearShifter(
                     maxLines = 1
                 )
                 Text(
-                    text = "$activeLimit%",
+                    text = if (enabled) "$activeLimit%" else "PWM 150",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -145,29 +146,29 @@ fun GearShifter(
                         .background(Color(0xFF05080F))
                         .border(1.5.dp, Color(0xFF1E293B), RoundedCornerShape(10.dp))
                         .padding(vertical = trackPaddingV)
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val h = size.height.toFloat().coerceAtLeast(1f)
-                                fun dispatch(posY: Float) {
-                                    val p = (posY / h).coerceIn(0f, 1f)
-                                    draggingProgress = p
-                                    val nextGear = progressToGear(p)
-                                    if (nextGear != activeGearState) {
-                                        onSelectGear(nextGear)
+                        .pointerInput(enabled) {
+                            if (enabled) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val h = size.height.toFloat().coerceAtLeast(1f)
+                                    fun dispatch(posY: Float) {
+                                        val p = (posY / h).coerceIn(0f, 1f)
+                                        draggingProgress = p
+                                        val nextGear = progressToGear(p)
+                                        if (nextGear != activeGearState) onSelectGear(nextGear)
                                     }
-                                }
-                                dispatch(down.position.y)
-                                try {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) break
-                                        change.consume()
-                                        dispatch(change.position.y)
+                                    dispatch(down.position.y)
+                                    try {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!change.pressed) break
+                                            change.consume()
+                                            dispatch(change.position.y)
+                                        }
+                                    } finally {
+                                        draggingProgress = null
                                     }
-                                } finally {
-                                    draggingProgress = null
                                 }
                             }
                         }
@@ -233,7 +234,9 @@ fun GearShifter(
                             .size(width = 30.dp, height = knobHeightDp)
                             .background(
                                 brush = Brush.verticalGradient(
-                                    colors = if (isSportGear) {
+                                    colors = if (!enabled) {
+                                        listOf(Color(0xFF64748B), Color(0xFF334155))
+                                    } else if (isSportGear) {
                                         listOf(Color(0xFFFBBF24), Color(0xFFD97706))
                                     } else {
                                         listOf(Color(0xFF22D3EE), Color(0xFF0891B2))
@@ -243,7 +246,7 @@ fun GearShifter(
                             )
                             .border(
                                 width = 1.5.dp,
-                                color = if (isSportGear) Color(0xFFFDE68A) else Color(0xFF67E8F9),
+                                color = if (!enabled) Color(0xFF94A3B8) else if (isSportGear) Color(0xFFFDE68A) else Color(0xFF67E8F9),
                                 shape = RoundedCornerShape(7.dp)
                             )
                     ) {
@@ -252,7 +255,7 @@ fun GearShifter(
                             verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
-                                text = "$activeGear",
+                                text = if (enabled) "$activeGear" else "—",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
@@ -283,8 +286,8 @@ fun GearShifter(
 
                     GEAR_DESC.forEach { gearNum ->
                         val p = gearToProgress(gearNum)
-                        val isSelected = activeGear == gearNum
-                        val accent = if (gearNum == 4) StatusAmber else AccentCyan
+                        val isSelected = enabled && activeGear == gearNum
+                        val accent = if (!enabled) Color(0xFF334155) else if (gearNum == 4) StatusAmber else AccentCyan
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = if (isSelected) accent else Color(0xFF060911),
@@ -302,7 +305,7 @@ fun GearShifter(
                                 }
                                 .size(boxSizeDp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable { onSelectGear(gearNum) }
+                                .clickable(enabled = enabled) { onSelectGear(gearNum) }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
@@ -326,7 +329,7 @@ fun GearShifter(
                             .width(boxSizeDp)
                     ) {
                         Text(
-                            text = "0%",
+                            text = if (enabled) "0%" else "FIX",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.SemiBold,
