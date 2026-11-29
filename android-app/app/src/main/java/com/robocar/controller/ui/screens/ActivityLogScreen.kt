@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.LogCategory
 import com.robocar.controller.domain.model.LogEntry
-import com.robocar.controller.protocol.LegacyFirmwareReference
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.AccentIndigo
 import com.robocar.controller.ui.theme.BorderSlate
@@ -237,38 +236,23 @@ fun ActivityLogScreen(
                     )
                 }
                 Text(
-                    text = when {
-                        state.isMockMode -> if (isVi) {
-                            "Legacy .ino reference: F/B/L/R/I/G/J/H/S · 9600 baud · PWM cố định 150. Draft v1 không tương thích firmware legacy."
+                    text = if (isMockMode) {
+                        if (isVi) {
+                            "Mô phỏng ROBOCAR Protocol v2: frame rb2, READY/ACK/PONG và watchdog 1250 ms. Không gửi lệnh tới phần cứng."
                         } else {
-                            LegacyFirmwareReference.SUMMARY
+                            "ROBOCAR Protocol v2 simulation: rb2 frames, READY/ACK/PONG and 1250 ms watchdog. No hardware transmission."
                         }
-                        state.isRobocarV2Mode -> if (isVi) {
+                    } else {
+                        if (isVi) {
                             "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · watchdog firmware 1250 ms. Không có telemetry cảm biến."
                         } else {
                             "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · 1250 ms firmware watchdog. No sensor telemetry."
-                        }
-                        else -> if (isVi) {
-                            "Legacy Adapter đang hoạt động: F/B/L/R/I/G/J/H/S · 9600 baud · PWM cố định 150. Không ACK, telemetry hoặc watchdog."
-                        } else {
-                            "Legacy Adapter active: F/B/L/R/I/G/J/H/S · 9600 baud · fixed PWM 150. No ACK, telemetry or watchdog."
                         }
                     },
                     fontSize = 10.sp,
                     color = Color(0xFFCBD5E1)
                 )
-                if (state.isLegacyLiveMode) {
-                    Text(
-                        text = if (isVi) {
-                            "Cảnh báo: firmware Legacy không có watchdog; mất Bluetooth có thể giữ lệnh motor cuối. S chỉ dừng logic, không thay thế ngắt nguồn vật lý."
-                        } else {
-                            "Warning: legacy firmware has no watchdog; Bluetooth loss may leave the last command latched. S is logic stop, not a physical power cutoff."
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = StatusAmber
-                    )
-                } else if (state.isRobocarV2Mode) {
+                if (state.isRobocarV2Mode || state.isMockMode) {
                     Text(
                         text = if (isVi) {
                             "P6 có watchdog 1250 ms khi mất frame hợp lệ. STOP vẫn là lệnh phần mềm, không thay thế ngắt nguồn vật lý."
