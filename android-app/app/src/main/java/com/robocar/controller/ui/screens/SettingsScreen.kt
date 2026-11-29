@@ -313,7 +313,7 @@ private fun TrimAndResetCard(
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                     Text(
-                        text = if (isVi) "Giảm Phải (+30%)" else "Reduce Right (+30%)",
+                        text = if (isVi) "Trim Phải (+30%)" else "Trim Right (+30%)",
                         fontSize = 11.sp,
                         color = Color(0xFF64748B)
                     )
