@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +70,11 @@ fun SettingsScreen(
         if (useSideBySide) {
             // Canonical 2-card side-by-side (6 : 6) layout matching src/components/SettingsScreen.tsx
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .widthIn(max = 900.dp)
+                    .fillMaxWidth()
+                    .height(214.dp)
+                    .align(Alignment.TopCenter),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 LanguageAndModeCard(
@@ -132,8 +139,8 @@ private fun LanguageAndModeCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -249,7 +256,7 @@ private fun TrimAndResetCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -323,18 +330,6 @@ private fun TrimAndResetCard(
                     modifier = Modifier.padding(top = 4.dp)
                 )
 
-                if (abs(trim) > 0) {
-                    Text(
-                        text = if (trim > 0) {
-                            if (isVi) "Bù phải: giảm bánh phải $trim%" else "Right compensation: -$trim%"
-                        } else {
-                            if (isVi) "Bù trái: giảm bánh trái ${abs(trim)}%" else "Left compensation: -${abs(trim)}%"
-                        },
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        color = AccentCyan.copy(alpha = 0.8f)
-                    )
-                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -394,27 +389,35 @@ private fun TactileSettingChoice(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val backgroundColor by animateColorAsState(
+        targetValue = if (selected) AccentCyan.copy(alpha = 0.18f) else Color(0xFF070A10),
+        animationSpec = tween(durationMillis = 220),
+        label = "settingChoiceBackground"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) AccentCyan else Color(0xFF1E293B),
+        animationSpec = tween(durationMillis = 220),
+        label = "settingChoiceBorder"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFFA5F3FC) else Color(0xFF94A3B8),
+        animationSpec = tween(durationMillis = 220),
+        label = "settingChoiceText"
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .height(38.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(
-                color = if (selected) AccentCyan.copy(alpha = 0.18f) else Color(0xFF070A10),
-                shape = RoundedCornerShape(10.dp)
-            )
-            .border(
-                width = 1.5.dp,
-                color = if (selected) AccentCyan else Color(0xFF1E293B),
-                shape = RoundedCornerShape(10.dp)
-            )
+            .background(backgroundColor, RoundedCornerShape(10.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
     ) {
         Text(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = if (selected) Color(0xFFA5F3FC) else Color(0xFF94A3B8)
+            color = textColor
         )
     }
 }
