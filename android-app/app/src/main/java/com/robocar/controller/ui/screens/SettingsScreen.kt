@@ -298,7 +298,7 @@ private fun TrimAndResetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isVi) "Giảm Trái (-30%)" else "Reduce Left (-30%)",
+                        text = if (isVi) "Trim Trái (-30%)" else "Trim Left (-30%)",
                         fontSize = 11.sp,
                         color = Color(0xFF64748B)
                     )
