@@ -84,7 +84,7 @@ fun SpeedometerGauge(
     )
     val animatedLimit by animateFloatAsState(
         targetValue = targetLimitPercent.coerceIn(0, 100).toFloat(),
-        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.94f, stiffness = 360f),
         label = "speedLimit"
     )
 
@@ -370,14 +370,6 @@ fun SpeedometerGauge(
                                 modifier = Modifier.padding(start = 1.dp, bottom = 1.dp)
                             )
                         }
-                        Text(
-                            text = "${if (isVi) "SỐ" else "GEAR"} $activeGear",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AccentCyan.copy(alpha = 0.9f),
-                            maxLines = 1
-                        )
                         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             Text(
                                 text = if (isVi) "ĐIỆN ÁP" else "VOLTAGE",
