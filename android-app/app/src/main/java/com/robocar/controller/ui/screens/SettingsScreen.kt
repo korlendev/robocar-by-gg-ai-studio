@@ -90,6 +90,7 @@ fun SettingsScreen(
                 TrimAndResetCard(
                     state = state,
                     isVi = isVi,
+                    isMockMode = state.isMockMode,
                     onTrimChange = onTrimChange,
                     onReset = onReset,
                     modifier = Modifier
@@ -114,6 +115,7 @@ fun SettingsScreen(
                 TrimAndResetCard(
                     state = state,
                     isVi = isVi,
+                    isMockMode = state.isMockMode,
                     onTrimChange = onTrimChange,
                     onReset = onReset,
                     modifier = Modifier.fillMaxWidth()
@@ -237,6 +239,7 @@ private fun LanguageAndModeCard(
 private fun TrimAndResetCard(
     state: RobocarUiState,
     isVi: Boolean,
+    isMockMode: Boolean,
     onTrimChange: (Int) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
@@ -284,6 +287,7 @@ private fun TrimAndResetCard(
                 Slider(
                     value = trim.toFloat(),
                     onValueChange = { onTrimChange(it.roundToInt()) },
+                    enabled = isMockMode,
                     valueRange = -30f..30f,
                     colors = SliderDefaults.colors(
                         thumbColor = AccentCyan,
@@ -310,7 +314,7 @@ private fun TrimAndResetCard(
                         color = AccentCyan,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .clickable { onTrimChange(0) }
+                            .clickable(enabled = isMockMode) { onTrimChange(0) }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                     Text(
@@ -330,7 +334,19 @@ private fun TrimAndResetCard(
                     color = Color(0xFF94A3B8),
                     modifier = Modifier.padding(top = 4.dp)
                 )
-
+                if (!isMockMode) {
+                    Text(
+                        text = if (isVi) {
+                            "Firmware legacy cố định PWM 150; Trim chỉ có tác dụng trong mô phỏng."
+                        } else {
+                            "Legacy firmware is fixed at PWM 150; trim applies to simulation only."
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFFBBF24),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
