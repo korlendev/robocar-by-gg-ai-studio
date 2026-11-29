@@ -1,22 +1,37 @@
 package com.robocar.controller.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -24,12 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ControlMode
-import com.robocar.controller.protocol.LegacyFirmwareReference
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BorderSlate
-import com.robocar.controller.ui.theme.StatusAmber
 import com.robocar.controller.ui.theme.SurfacePanel
 import com.robocar.controller.ui.viewmodel.RobocarUiState
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -42,160 +57,364 @@ fun SettingsScreen(
 ) {
     val isVi = state.settings.language == AppLanguage.VI
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = SurfacePanel,
-            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        val useSideBySide = maxWidth >= 540.dp
+
+        if (useSideBySide) {
+            // Canonical 2-card side-by-side (6 : 6) layout matching src/components/SettingsScreen.tsx
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                LanguageAndModeCard(
+                    state = state,
+                    isVi = isVi,
+                    onLanguageChange = onLanguageChange,
+                    onDefaultModeChange = onDefaultModeChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+                TrimAndResetCard(
+                    state = state,
+                    isVi = isVi,
+                    onTrimChange = onTrimChange,
+                    onReset = onReset,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                LanguageAndModeCard(
+                    state = state,
+                    isVi = isVi,
+                    onLanguageChange = onLanguageChange,
+                    onDefaultModeChange = onDefaultModeChange,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TrimAndResetCard(
+                    state = state,
+                    isVi = isVi,
+                    onTrimChange = onTrimChange,
+                    onReset = onReset,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageAndModeCard(
+    state: RobocarUiState,
+    isVi: Boolean,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onDefaultModeChange: (ControlMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfacePanel,
+        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.22f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = null,
+                    tint = AccentCyan,
+                    modifier = Modifier.size(16.dp)
+                )
                 Text(
                     text = if (isVi) "Cài đặt lái & Cân bằng" else "Drive & Trim Settings",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFFF8FAFC)
                 )
+            }
 
-                Text(
-                    text = if (isVi) "Ngôn ngữ giao diện" else "Interface Language",
-                    fontSize = 13.sp,
-                    color = Color(0xFFCBD5E1)
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        FilterChip(
-                            selected = state.settings.language == lang,
-                            onClick = { onLanguageChange(lang) },
-                            label = { Text(lang.label) }
-                        )
-                    }
+            // Language Switcher
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Language,
+                        contentDescription = null,
+                        tint = AccentCyan,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (isVi) "Ngôn ngữ giao diện" else "Interface Language",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFCBD5E1)
+                    )
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TactileSettingChoice(
+                        label = "Tiếng Việt",
+                        selected = state.settings.language == AppLanguage.VI,
+                        onClick = { onLanguageChange(AppLanguage.VI) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TactileSettingChoice(
+                        label = "English",
+                        selected = state.settings.language == AppLanguage.EN,
+                        onClick = { onLanguageChange(AppLanguage.EN) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = BorderSlate.copy(alpha = 0.85f))
+
+            // Default Control Interface Switcher
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (isVi) "Chế độ điều khiển mặc định" else "Default Control Interface",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     color = Color(0xFFCBD5E1)
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TactileSettingChoice(
+                        label = if (isVi) "Nút tách đôi" else "Split Pads",
                         selected = state.settings.defaultControlMode == ControlMode.SPLIT_PADS,
                         onClick = { onDefaultModeChange(ControlMode.SPLIT_PADS) },
-                        label = { Text(if (isVi) "Nút tách đôi" else "Split Pads") }
+                        modifier = Modifier.weight(1f)
                     )
-                    FilterChip(
+                    TactileSettingChoice(
+                        label = if (isVi) "Cần gạt đôi" else "Split Sticks",
                         selected = state.settings.defaultControlMode == ControlMode.SPLIT_STICKS,
                         onClick = { onDefaultModeChange(ControlMode.SPLIT_STICKS) },
-                        label = { Text(if (isVi) "Cần gạt đôi" else "Split Sticks") }
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
+    }
+}
 
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = SurfacePanel,
-            border = BorderStroke(1.dp, BorderSlate),
-            modifier = Modifier.fillMaxWidth()
+@Composable
+private fun TrimAndResetCard(
+    state: RobocarUiState,
+    isVi: Boolean,
+    onTrimChange: (Int) -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val trim = state.settings.trimOffset
+    val trimStatusText = when {
+        trim == 0 -> if (isVi) "0 (Cân bằng)" else "0 (Centered)"
+        trim > 0 -> if (isVi) "+$trim (Lệch Trái)" else "+$trim (Left Bias)"
+        else -> if (isVi) "$trim (Lệch Phải)" else "$trim (Right Bias)"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfacePanel,
+        border = BorderStroke(1.dp, BorderSlate.copy(alpha = 0.9f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = if (isVi) {
-                        "Cân chỉnh lệch Trái / Phải (Trim): ${state.settings.trimOffset}%"
-                    } else {
-                        "Left / Right Software Trim: ${state.settings.trimOffset}%"
-                    },
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color(0xFFE2E8F0)
-                )
-                Slider(
-                    value = state.settings.trimOffset.toFloat(),
-                    onValueChange = { onTrimChange(it.toInt()) },
-                    valueRange = -30f..30f
-                )
-
-                Text(
-                    text = if (isVi) "Phát triển bởi KorlenDev · v1.0" else "Dev by KorlenDev · v1.0",
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = AccentCyan
-                )
-
-                OutlinedButton(
-                    onClick = onReset,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (isVi) "Khôi phục mặc định" else "Reset Preferences")
-                }
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = SurfacePanel,
-            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isVi) "Giao thức & Tương thích Legacy (P4)" else "Protocol & Legacy Compatibility (P4)",
-                        fontSize = 14.sp,
+                        text = if (isVi) "Cân chỉnh lệch Trái / Phải (Trim)" else "Left / Right Software Trim",
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFF8FAFC)
+                        color = Color(0xFFF1F5F9)
                     )
-                    if (state.isMockMode) {
-                        Text(
-                            text = "MOCK MODE",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace,
-                            color = StatusAmber
-                        )
-                    }
+                    Text(
+                        text = trimStatusText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentCyan
+                    )
                 }
-                Text(
-                    text = "Transport: ${state.diagnostics.transportName}",
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color(0xFF94A3B8)
+
+                Slider(
+                    value = trim.toFloat(),
+                    onValueChange = { onTrimChange(it.roundToInt()) },
+                    valueRange = -30f..30f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = AccentCyan,
+                        activeTrackColor = AccentCyan,
+                        inactiveTrackColor = Color(0xFF1E293B)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    text = "Draft Codec: ${state.diagnostics.protocolLabel}",
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = AccentCyan
-                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isVi) "Giảm Trái (-30%)" else "Reduce Left (-30%)",
+                        fontSize = 11.sp,
+                        color = Color(0xFF64748B)
+                    )
+                    Text(
+                        text = if (isVi) "Đưa về 0" else "Center Trim",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentCyan,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { onTrimChange(0) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                    Text(
+                        text = if (isVi) "Giảm Phải (+30%)" else "Reduce Right (+30%)",
+                        fontSize = 11.sp,
+                        color = Color(0xFF64748B)
+                    )
+                }
+
                 Text(
                     text = if (isVi) {
-                        "Lưu ý Legacy .ino: Firmware cũ dùng ký tự F/B/L/R/I/G/J/H/S ở 9600 baud, tốc độ cố định PWM ${LegacyFirmwareReference.FIXED_PWM_DUTY}. Giao thức Draft v1 chưa tương thích firmware legacy và hiện không gửi lệnh xuống phần cứng thật."
+                        "Bù trừ sự chênh lệch tốc độ giữa bánh trái và bánh phải giúp xe đi thẳng."
                     } else {
-                        "Legacy .ino note: Existing firmware uses F/B/L/R/I/G/J/H/S at 9600 baud with speed fixed at PWM ${LegacyFirmwareReference.FIXED_PWM_DUTY}. Draft v1 protocol is NOT compatible with legacy firmware; no hardware commands are transmitted in Mock Mode."
+                        "Balances differential left/right motor wheel speed asymmetry so the car tracks straight."
                     },
-                    fontSize = 12.sp,
-                    color = Color(0xFFCBD5E1)
+                    fontSize = 11.sp,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.padding(top = 4.dp)
                 )
+
+                if (abs(trim) > 0) {
+                    Text(
+                        text = if (trim > 0) {
+                            if (isVi) "Bù phải: giảm bánh phải $trim%" else "Right compensation: -$trim%"
+                        } else {
+                            if (isVi) "Bù trái: giảm bánh trái ${abs(trim)}%" else "Left compensation: -${abs(trim)}%"
+                        },
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = AccentCyan.copy(alpha = 0.8f)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalDivider(color = BorderSlate.copy(alpha = 0.85f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isVi) "Phát triển bởi KorlenDev · v1.0" else "Dev by KorlenDev · v1.0",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentCyan
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF151D2B),
+                        border = BorderStroke(1.5.dp, Color(0xFF334155)),
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onReset)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = Color(0xFFE2E8F0),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isVi) "Khôi phục mặc định" else "Reset Preferences",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFE2E8F0)
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun TactileSettingChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                color = if (selected) AccentCyan.copy(alpha = 0.18f) else Color(0xFF070A10),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .border(
+                width = 1.5.dp,
+                color = if (selected) AccentCyan else Color(0xFF1E293B),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) Color(0xFFA5F3FC) else Color(0xFF94A3B8)
+        )
     }
 }

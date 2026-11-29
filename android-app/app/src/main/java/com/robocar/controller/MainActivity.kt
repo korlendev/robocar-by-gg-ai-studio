@@ -9,16 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,12 +27,12 @@ import androidx.core.content.ContextCompat
 import com.robocar.controller.bluetooth.BluetoothTransport
 import com.robocar.controller.bluetooth.MockBluetoothTransport
 import com.robocar.controller.ui.components.BluetoothDeviceSheet
+import com.robocar.controller.ui.components.RobocarTopBar
 import com.robocar.controller.ui.screens.ActivityLogScreen
 import com.robocar.controller.ui.screens.DashboardScreen
 import com.robocar.controller.ui.screens.SettingsScreen
 import com.robocar.controller.ui.theme.BgCanvas
 import com.robocar.controller.ui.theme.RobocarTheme
-import com.robocar.controller.ui.theme.SurfacePanel
 import com.robocar.controller.ui.viewmodel.RobocarViewModel
 
 enum class RobocarRoute(val label: String) {
@@ -104,62 +101,51 @@ private fun RobocarAppShell(
     onRequestPermissions: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
-    val isVi = state.settings.language == com.robocar.controller.domain.model.AppLanguage.VI
     var route by remember { mutableStateOf(RobocarRoute.CONTROL) }
     var showBtSheet by remember { mutableStateOf(false) }
 
+    val openBluetoothDialog = {
+        if (!state.isMockMode) {
+            onRequestPermissions()
+        }
+        viewModel.refreshPairedDevices()
+        showBtSheet = true
+    }
+
     Scaffold(
         containerColor = BgCanvas,
-        bottomBar = {
-            NavigationBar(containerColor = SurfacePanel) {
-                NavigationBarItem(
-                    selected = route == RobocarRoute.CONTROL,
-                    onClick = { route = RobocarRoute.CONTROL },
-                    icon = { Icon(Icons.Default.Gamepad, contentDescription = null) },
-                    label = { Text(if (isVi) "Điều khiển" else RobocarRoute.CONTROL.label) }
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            RobocarTopBar(
+                state = state,
+                activeRoute = route,
+                onSelectRoute = { route = it },
+                onSelectControlMode = viewModel::selectControlMode,
+                onOpenBluetooth = openBluetoothDialog,
+                modifier = Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 )
-                NavigationBarItem(
-                    selected = route == RobocarRoute.LOGS,
-                    onClick = { route = RobocarRoute.LOGS },
-                    icon = { Icon(Icons.Default.History, contentDescription = null) },
-                    label = { Text(if (isVi) "Nhật ký" else RobocarRoute.LOGS.label) }
-                )
-                NavigationBarItem(
-                    selected = route == RobocarRoute.SETTINGS,
-                    onClick = { route = RobocarRoute.SETTINGS },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text(if (isVi) "Cài đặt" else RobocarRoute.SETTINGS.label) }
-                )
-            }
+            )
         }
     ) { padding ->
+        val contentModifier = Modifier.padding(padding)
         when (route) {
             RobocarRoute.CONTROL -> DashboardScreen(
                 state = state,
-                modifier = Modifier.padding(padding),
-                onSelectMode = viewModel::selectControlMode,
+                modifier = contentModifier,
                 onThrottleChange = viewModel::setThrottleAxis,
                 onSteeringChange = viewModel::setSteeringAxis,
                 onSelectGear = viewModel::selectGear,
-                onShiftUp = viewModel::shiftUp,
-                onShiftDown = viewModel::shiftDown,
-                onEmergencyStop = viewModel::triggerEmergencyStop,
-                onOpenBluetooth = {
-                    if (!state.isMockMode) {
-                        onRequestPermissions()
-                    }
-                    viewModel.refreshPairedDevices()
-                    showBtSheet = true
-                }
+                onEmergencyStop = viewModel::triggerEmergencyStop
             )
             RobocarRoute.LOGS -> ActivityLogScreen(
                 state = state,
-                modifier = Modifier.padding(padding),
+                modifier = contentModifier,
                 onClearLogs = viewModel::clearLogs
             )
             RobocarRoute.SETTINGS -> SettingsScreen(
                 state = state,
-                modifier = Modifier.padding(padding),
+                modifier = contentModifier,
                 onLanguageChange = viewModel::updateLanguage,
                 onDefaultModeChange = viewModel::updateDefaultControlMode,
                 onTrimChange = viewModel::updateTrimOffset,

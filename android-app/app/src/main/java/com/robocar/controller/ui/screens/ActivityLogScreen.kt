@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.LogCategory
 import com.robocar.controller.domain.model.LogEntry
+import com.robocar.controller.protocol.LegacyFirmwareReference
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.AccentIndigo
 import com.robocar.controller.ui.theme.BorderSlate
@@ -201,6 +202,49 @@ fun ActivityLogScreen(
                 items(filteredLogs, key = { it.id }) { entry ->
                     ActivityLogRow(entry = entry)
                 }
+            }
+        }
+
+        // Compact P4 Protocol & Legacy Reference Strip (kept out of Settings so Settings remains 2 cards)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = SurfacePanel,
+            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Transport: ${state.diagnostics.transportName} · ${state.diagnostics.protocolLabel}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentCyan
+                    )
+                    Text(
+                        text = if (state.isMockMode) "NO REAL TX" else "LIVE",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = StatusAmber
+                    )
+                }
+                Text(
+                    text = if (isVi) {
+                        "Legacy .ino: dùng ký tự ${LegacyFirmwareReference.LEGACY_COMMAND_CHARS.joinToString("/")} (${LegacyFirmwareReference.UART_BAUD_RATE} baud), tốc độ cố định PWM ${LegacyFirmwareReference.FIXED_PWM_DUTY}. Giao thức Draft v1 chưa tương thích firmware legacy."
+                    } else {
+                        LegacyFirmwareReference.SUMMARY
+                    },
+                    fontSize = 10.sp,
+                    color = Color(0xFFCBD5E1)
+                )
             }
         }
     }

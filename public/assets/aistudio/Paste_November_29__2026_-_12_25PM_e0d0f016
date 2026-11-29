@@ -1,0 +1,1114 @@
+# MASTER PROJECT HANDOVER — ROBOCAR Controller
+## Complete project history, technical baseline, current repository and next implementation stage
+
+You are taking over an existing project. You are NOT starting a new project.
+
+Your job is to understand the complete project history, preserve its established architecture and functionality, correct the current Android UI implementation, and continue from the actual state of the source code.
+
+**Communicate with the user in Vietnamese.** Be precise, technical, direct, and honest. Do not claim that something works unless it has actually been verified.
+
+---
+
+# 1. AUTHORITATIVE REPOSITORIES AND SOURCE OF TRUTH
+
+## 1.1 Active repository — the only working project
+
+GitHub repository:
+
+https://github.com/korlendev/robocar-by-gg-ai-studio
+
+Branch: `main`
+
+Last inspected commit:
+
+`10d62f3986297bc3f8a9fc6f8e3679610a390463`
+
+This is the newer repository exported from Google AI Studio. It contains the current React/Vite project, the native Android Kotlin project, project documentation, and the Android build workflow.
+
+**All future code changes must be made in this repository.**
+
+Do not create a replacement project. Do not use another repository as the development base. Do not delete the existing React project.
+
+## 1.2 Old repository — reference only
+
+https://github.com/korlendev/robocar-controller-update1
+
+The old repository is not the active development base.
+
+Two files in its root directory are especially important:
+
+- `Screenshot (70).png`
+- `Screenshot (71).png`
+
+These are actual screenshots of the intended Google AI Studio UI. They are the canonical visual references for the current project.
+
+They are NOT generic inspiration images.
+
+The seven following React UI files in the new repository were previously verified to be byte-identical to their counterparts in the old repository:
+
+- `src/components/DriveDashboard.tsx`
+- `src/components/ChassisVectorPreview.tsx`
+- `src/components/SpeedometerGauge.tsx`
+- `src/components/GearShifter.tsx`
+- `src/components/SplitDriveControls.tsx`
+- `src/components/SettingsScreen.tsx`
+- `src/index.css`
+
+Use the React source in the active repository together with the two screenshots as the visual and behavioral reference.
+
+Do not copy old native Android UI implementations from the old repository.
+
+## 1.3 Visual reference priority
+
+If there is a conflict between:
+
+1. `Screenshot (70).png` and `Screenshot (71).png`;
+2. the original React UI source in `src/`;
+3. the current Android Compose UI;
+
+then the priority is:
+
+**Screenshots first, original React UI second, current Compose appearance third.**
+
+The current Compose appearance is not accepted merely because it already exists in the project.
+
+---
+
+# 2. PROJECT HISTORY — FROM THE ORIGINAL ROBOT CAR TO THE CURRENT APP
+
+## 2.1 Original physical project
+
+The project began as a four-wheel Arduino Bluetooth robot car.
+
+The user previously had a working version of the physical car using:
+
+- Arduino UNO;
+- L298N dual H-bridge motor driver;
+- HC-05 Bluetooth module;
+- four DC geared motors and four wheels;
+- a holder for two 18650 cells;
+- two 18650 cells;
+- chassis, switch and wiring.
+
+The original build was based on the RC Man video:
+
+https://youtu.be/7TohEboIngc
+
+The user remembers that the original vehicle previously worked with its legacy Arduino sketch and an Android app called `Bluetooth RC Car Controller`.
+
+The objective is to rebuild and modernize this existing project, not invent a different robot.
+
+## 2.2 Original Advanced Level 2 specification — handover v0.3
+
+The initial handover document was:
+
+`ROBOT_CAR_PROJECT_HANDOVER_v0.3`
+
+The original proposed application architecture included:
+
+- React;
+- TypeScript/TSX;
+- Vite;
+- CSS;
+- Capacitor;
+- a custom Android Bluetooth Classic plugin;
+- a common transport interface;
+- a mock transport for development;
+- a future Arduino firmware and shared protocol.
+
+The target functionality was Advanced Level 2:
+
+- D-pad and joystick controls;
+- forward, reverse and steering;
+- drive profiles;
+- software trim;
+- STOP;
+- connection state;
+- diagnostics;
+- event logs;
+- saved settings;
+- safe handling of disconnects.
+
+Level 3 features were excluded because the current hardware does not contain the required sensors.
+
+These excluded features include autonomous driving, camera, GPS, line following, obstacle avoidance, actual wheel-speed measurement, RPM measurement, battery telemetry and temperature/current measurements.
+
+## 2.3 Updated recovery-first hardware handover — v2.3
+
+The newer and more authoritative hardware handover is:
+
+`ROBOCAR_PROJECT_FINAL_v2.3`
+
+Date: 2026-11-28.
+
+This document supersedes older assumptions about the physical recovery state.
+
+The user confirmed that the hardware is available but has been dismantled for a fresh rebuild.
+
+The most recently documented physical state is:
+
+- Arduino UNO connected to the PC through USB;
+- other robot modules disconnected;
+- HC-05 not retested;
+- L298N not retested;
+- motors not retested;
+- legacy firmware not uploaded again;
+- physical Bluetooth communication not verified.
+
+The Arduino IDE successfully completed the Blink example:
+
+- Verify: successful;
+- Upload: successful;
+- user reported that the onboard L LED blinked.
+
+The board is currently running the Blink sketch, not the original robot-car sketch.
+
+USB information:
+
+- VID: `0x1A86`;
+- PID: `0x7523`;
+- compatible with the WCH CH340/CH341 USB-to-serial family;
+- the exact main MCU and board authenticity have not been established.
+
+Do not claim that the complete robot hardware has been tested.
+
+## 2.4 Latest user-redrawn schematic
+
+The user redrew a schematic based on the RC Man video on 2026-11-28.
+
+Drawing title:
+
+`ARDUINO RC CAR by KorlenDev`
+
+Revision: `1.0`
+
+It is a new reference drawing, not a verified as-built wiring diagram.
+
+The project documentation records the expected legacy motor control mapping and the old HC-05 serial configuration.
+
+However, the schematic has not been validated through physical reconstruction.
+
+There is also an important unresolved power-path concern in the documentation: a line representing the L298N 5V connection appears to lead toward Arduino VIN. This must not be treated as an approved connection. A qualified adult or experienced electronics technician must verify the actual board terminals, power path, cell pack and motor specifications before any physical energizing or testing.
+
+Never infer actual hardware wiring from wire colors or an unverified drawing.
+
+---
+
+# 3. CURRENT PROJECT DIRECTION — TWO RELATED SOURCE LAYERS
+
+The active repository contains both React and native Android code.
+
+These serve different purposes.
+
+## 3.1 React/Vite source
+
+The `src/` directory contains the original Google AI Studio UI and application logic.
+
+Important files:
+
+- `src/App.tsx`
+- `src/components/TopBar.tsx`
+- `src/components/BottomNav.tsx`
+- `src/components/DriveDashboard.tsx`
+- `src/components/ChassisVectorPreview.tsx`
+- `src/components/SpeedometerGauge.tsx`
+- `src/components/GearShifter.tsx`
+- `src/components/SplitDriveControls.tsx`
+- `src/components/SettingsScreen.tsx`
+- `src/components/BluetoothDeviceModal.tsx`
+- `src/domain/driveMixer.ts`
+- `src/domain/gearbox.ts`
+- `src/domain/driveProfiles.ts`
+- `src/state/useRobocarController.ts`
+- `src/protocol/RobocarProtocol.ts`
+- `src/transport/BluetoothTransport.ts`
+- `src/transport/MockBluetoothTransport.ts`
+- `src/storage/settingsStorage.ts`
+- `src/i18n/translations.ts`
+- `src/utils/keyboardShortcuts.ts`
+- `src/index.css`
+
+This layer is the original UI and behavior reference.
+
+Do not replace it with a new generic interface.
+
+Do not delete it when correcting Android.
+
+## 3.2 Native Android project
+
+The current Android target is a standalone native Android application using:
+
+- Kotlin;
+- Jetpack Compose;
+- Material 3;
+- MVVM;
+- Android Gradle Plugin;
+- Gradle.
+
+The native Android app must reproduce the original Google AI Studio interface faithfully.
+
+The React source is the design and behavior reference. The Android application must remain native Kotlin/Compose.
+
+**Do not change the current Android APK direction to Capacitor or turn it into a WebView wrapper.**
+
+The older v0.3 document contained a React/Capacitor proposal. The current native Android P4 direction supersedes that proposal for the Android APK.
+
+---
+
+# 4. CANONICAL UI SPECIFICATION — THIS IS THE MOST IMPORTANT PART
+
+The two screenshots attached by the user are the actual target.
+
+The purpose of this stage is to transfer that design faithfully to the Android Compose application.
+
+Do not design a new dashboard based on personal preference.
+
+Do not simplify the interface into ordinary Material 3 cards.
+
+Do not reuse an older version 1.0 Android layout.
+
+## 4.1 Explicit correction of the previous implementation
+
+The user has explicitly rejected the current Android UI because the APK looks like the old version 1.0 UI rather than the Google AI Studio reference.
+
+Therefore:
+
+- The current Android Compose visual implementation is NOT accepted.
+- A successful Gradle build does not mean UI acceptance.
+- The existing `DashboardScreen.kt` and `SettingsScreen.kt` must be audited against the two canonical screenshots.
+- Existing architecture, state handling and business logic should be preserved where possible.
+- The visual layer must be corrected when it conflicts with the canonical screenshots.
+
+An earlier instruction said to preserve the existing DashboardScreen and SettingsScreen design. Interpret this as preserving the intended Google AI Studio design shown in the screenshots, not blindly preserving a Compose approximation that the user has now rejected.
+
+## 4.2 Dashboard — original intended appearance
+
+The original dashboard is a compact landscape-oriented robotics cockpit.
+
+The overall visual style includes:
+
+- very dark navy/black background;
+- dark raised control panels;
+- cyan/neon blue highlights;
+- amber accents for reverse or selected higher gear states;
+- red emergency STOP;
+- subtle borders and glows;
+- rounded panels;
+- compact professional dashboard typography;
+- mechanical, tactile control surfaces;
+- animated but controlled visual effects.
+
+The main dashboard is organized as a horizontal three-part cockpit.
+
+### Left area — throttle control
+
+This area controls forward and reverse.
+
+It must preserve the original visual structure and control behavior from `SplitDriveControls.tsx`:
+
+- clear forward and reverse controls;
+- vertical separation;
+- appropriate cyan and amber visual states;
+- visual feedback while pressed;
+- split-pad and split-stick modes;
+- pointer/touch interaction that works correctly.
+
+### Center area — vehicle visualization and speedometer
+
+The center area contains:
+
+1. Road simulation and vehicle visualization;
+2. left/right command or channel information where applicable;
+3. automotive-style speedometer;
+4. large, high-contrast emergency STOP control.
+
+The road and chassis visualization must follow the behavior and appearance in:
+
+- `ChassisVectorPreview.tsx`;
+- `SpeedometerGauge.tsx`;
+- `DriveDashboard.tsx`.
+
+Preserve the visual feedback for:
+
+- forward and reverse movement;
+- left and right steering;
+- vehicle direction changes;
+- command magnitude;
+- emergency-stop state.
+
+The speedometer is a representation of commanded output only in Mock Mode. It is not a real wheel-speed sensor.
+
+### Right area — steering and gear control
+
+This area must preserve:
+
+- left/right steering control;
+- split-pad and split-stick interactions;
+- mechanical vertical gear shifter;
+- gear positions and active gear highlighting;
+- original spacing and proportions.
+
+Use the original `GearShifter.tsx` and `SplitDriveControls.tsx` as implementation references.
+
+### Dashboard proportions
+
+The original React dashboard uses a 12-column grid:
+
+- left throttle: 3 columns;
+- center console: 5 columns;
+- right steering and gear: 4 columns.
+
+Retain these proportions in the compact landscape layout unless the reference screenshots clearly show a specific different dimension.
+
+Do not let the dashboard become a vertically stacked page on a landscape phone.
+
+The entire cockpit should fit within the available landscape viewport without unnecessary vertical scrolling.
+
+## 4.3 Top navigation and connection state
+
+The original React `TopBar.tsx` contains:
+
+- ROBOCAR Controller title;
+- version indicator;
+- Control and Settings navigation;
+- split control-mode selection where applicable;
+- Bluetooth status indicator;
+- device connection action.
+
+The visual language is a slim dark top bar with cyan accents.
+
+The disconnected, connecting and connected states have distinct visual indicators.
+
+Preserve the visual hierarchy from the original source.
+
+Do not replace this with a generic oversized Material 3 toolbar.
+
+## 4.4 Landscape behavior
+
+The original React application implements a compact landscape cockpit.
+
+Relevant references:
+
+- `src/App.tsx`;
+- `src/index.css`;
+- `compact-landscape` layout rules;
+- the landscape orientation behavior in `src/App.tsx`.
+
+The Android application must display the intended landscape cockpit correctly on a phone.
+
+The layout must not have oversized controls, unwanted scrolling, clipped controls or misplaced panels.
+
+If the phone starts in portrait, handle orientation consistently with the intended landscape UI.
+
+## 4.5 Settings — exact two-card composition
+
+The canonical Settings screen contains exactly two main visual cards, side by side in the target landscape layout.
+
+### Card 1 — language and default control interface
+
+Contains:
+
+- interface language selection;
+- Vietnamese and English options;
+- default control interface selection;
+- Split Pads;
+- Split Sticks.
+
+### Card 2 — software trim and reset
+
+Contains:
+
+- left/right software trim;
+- slider range from `-30` to `+30`;
+- current trim value;
+- centered/neutral state;
+- center-trim action;
+- trim description;
+- developer credit;
+- reset preferences action.
+
+The original reference is implemented in:
+
+`src/components/SettingsScreen.tsx`
+
+**Do not turn Settings into three vertically stacked Material cards.**
+
+The current Android Settings implementation includes an additional visible Protocol/Legacy Compatibility card. This changes the reference layout and is not acceptable as part of the two-card Settings screen.
+
+Move technical protocol details to a separate Diagnostics, Logs or About area without altering the two-card Settings composition.
+
+## 4.6 Visual implementation rules
+
+- Follow both screenshots closely.
+- Preserve panel positions and relative sizes.
+- Preserve the original typography hierarchy.
+- Preserve the dark/cyan/amber/red color language.
+- Preserve the original control shapes and tactile feedback.
+- Preserve important animations where practical in Compose.
+- Do not enlarge controls simply because Material 3 defaults make them easier to implement.
+- Do not add unnecessary whitespace.
+- Do not introduce new visual themes.
+- Do not invent additional dashboard cards.
+- Do not change the interface into a conventional settings app.
+- Do not claim pixel-perfect matching without a rendered comparison.
+
+The screenshots are the final visual acceptance reference.
+
+---
+
+# 5. CURRENT ANDROID CODEBASE
+
+The current native Android project is located at:
+
+`android-app/`
+
+Important files:
+
+```text
+android-app/
+├── settings.gradle.kts
+├── build.gradle.kts
+├── gradle.properties
+├── gradle/
+│   └── wrapper/
+│       └── gradle-wrapper.properties
+├── gradlew
+├── gradlew.bat
+└── app/
+    ├── build.gradle.kts
+    └── src/
+        ├── main/
+        │   ├── AndroidManifest.xml
+        │   └── java/com/robocar/controller/
+        │       ├── MainActivity.kt
+        │       ├── bluetooth/
+        │       │   ├── BluetoothTransport.kt
+        │       │   ├── MockBluetoothTransport.kt
+        │       │   └── AndroidClassicBluetoothTransport.kt
+        │       ├── domain/
+        │       │   ├── drive/DriveMixer.kt
+        │       │   └── model/RobocarModels.kt
+        │       ├── protocol/RobocarProtocol.kt
+        │       ├── ui/
+        │       │   ├── components/BluetoothDeviceSheet.kt
+        │       │   ├── screens/DashboardScreen.kt
+        │       │   ├── screens/ActivityLogScreen.kt
+        │       │   ├── screens/SettingsScreen.kt
+        │       │   ├── theme/Theme.kt
+        │       │   └── viewmodel/RobocarViewModel.kt
+        └── test/
+            └── java/com/robocar/controller/
+                └── RobocarP4UnitTest.kt
+```
+
+## 5.1 Preserve architecture
+
+Keep:
+
+- Kotlin;
+- Jetpack Compose;
+- Material 3;
+- MVVM;
+- `RobocarViewModel`;
+- `RobocarUiState`;
+- `StateFlow`;
+- `DriveMixer`;
+- domain models;
+- transport abstraction;
+- protocol abstraction.
+
+Do not replace the project architecture.
+
+Do not put Bluetooth I/O directly inside UI composables.
+
+Do not move domain logic into `MainActivity`.
+
+Do not rewrite the whole application from scratch.
+
+The expected work is primarily a faithful UI port and navigation correction while preserving the established application logic.
+
+## 5.2 Current navigation mismatch
+
+The current `MainActivity.kt` uses a Material 3 bottom `NavigationBar` with three items:
+
+- Control;
+- Logs;
+- Settings.
+
+The original React reference instead uses a top navigation containing Control and Settings.
+
+This difference must be evaluated and corrected to match the visual reference.
+
+Activity Log is still a required feature. Keep it accessible through a compact, visually consistent entry that does not distort the canonical Dashboard or Settings layout.
+
+Do not retain a large permanent bottom navigation bar merely because it is already present in the Compose implementation.
+
+---
+
+# 6. MOCK MODE — STRICT SAFETY AND FUNCTIONAL REQUIREMENTS
+
+The current Android P4 target is Mock Mode only.
+
+The active transport must remain:
+
+`MockBluetoothTransport`
+
+The following transport is present but MUST remain inactive:
+
+`AndroidClassicBluetoothTransport`
+
+Do not connect to real HC-05 hardware.
+
+Do not transmit motor commands to hardware.
+
+Do not enable real hardware Bluetooth communication in this stage.
+
+## 6.1 Persistent Mock Mode indication
+
+The app must visibly communicate that it is in Mock Mode.
+
+Users must never mistake simulated connection for a real Bluetooth connection.
+
+Simulated paired devices must be clearly named as demo devices, such as:
+
+`DEMO HC-05-...`
+
+The UI must not claim that a real vehicle is connected.
+
+## 6.2 Bluetooth permissions
+
+Mock Mode must not request Bluetooth runtime permissions.
+
+Inspect both the runtime permission flow and the Android manifest.
+
+Do not claim that the manifest contains no Bluetooth permissions if it does contain declarations.
+
+The required behavior is that no runtime Bluetooth permission prompt is presented during Mock Mode.
+
+## 6.3 Emergency STOP
+
+STOP must be visible on the Dashboard.
+
+Preserve the STOP-latching behavior and ensure that its state is clearly communicated.
+
+The initial simulated state must be stopped.
+
+No automatic movement must occur after opening the app or reconnecting a simulated device.
+
+## 6.4 Simulated telemetry
+
+Clearly label the speedometer and road visualization as simulated.
+
+The app may display command magnitude, simulated vehicle direction and simulated differential-wheel output.
+
+It must NOT fabricate:
+
+- battery percentage;
+- actual battery voltage;
+- actual motor RPM;
+- actual wheel speed;
+- actual driver temperature;
+- actual motor current;
+- actual distance travelled.
+
+No sensor exists in the currently confirmed hardware specification to support these readings.
+
+---
+
+# 7. ACTIVITY LOG REQUIREMENTS
+
+The project requires a dedicated Activity Log using:
+
+`RobocarUiState.logs`
+
+The current implementation is:
+
+`ActivityLogScreen.kt`
+
+Retain and verify:
+
+- event timestamps;
+- event description;
+- category identification;
+- category filtering;
+- clear-log action.
+
+Categories must remain distinguishable:
+
+- LINK;
+- COMMAND;
+- PROTOCOL;
+- SAFETY;
+- ERROR.
+
+Activity Log is a separate function. It must not force the canonical Dashboard or Settings screens to be redesigned.
+
+---
+
+# 8. LEGACY FIRMWARE AND PROTOCOL COMPATIBILITY
+
+The legacy firmware is a separate historical baseline.
+
+According to the project documentation, the old firmware uses:
+
+- `F` — forward;
+- `B` — reverse;
+- `L` — left;
+- `R` — right;
+- `I` — forward-right;
+- `G` — forward-left;
+- `J` — reverse-right;
+- `H` — reverse-left;
+- `S` — stop.
+
+Legacy HC-05 UART baud rate: `9600`.
+
+Legacy motor speed is fixed at PWM `150`.
+
+The legacy firmware has no confirmed variable-speed Bluetooth command.
+
+Therefore:
+
+- do not pretend that the old firmware supports the current speed slider;
+- do not claim that a newly designed protocol is compatible with legacy firmware;
+- do not send any hardware command in Mock Mode;
+- do not modify the Arduino firmware in P4.
+
+The current Android protocol implementation:
+
+`SharedDraftProtocolCodec`
+
+must remain a draft only.
+
+It describes Draft Protocol v1, including its proposed handshake and command structure. It is NOT the legacy firmware protocol and has not been validated against the physical vehicle.
+
+The current Android project also has:
+
+`LegacyFirmwareReference`
+
+Preserve the documented legacy facts without claiming new compatibility.
+
+The actual legacy `.ino` file is not present in the inspected file tree of the active repository. Do not invent its source or pretend it has been retested.
+
+---
+
+# 9. HARDWARE STATUS AND UNRESOLVED ITEMS
+
+The confirmed hardware inventory includes:
+
+| Component | Quantity | Current knowledge |
+|---|---:|---|
+| Arduino UNO | 1 | USB/Blink independently verified |
+| L298N | 1 | Present, not retested |
+| HC-05 | 1 | Present, not retested |
+| DC geared motors | 4 | Present, exact variant and stall current not verified |
+| Wheels | 4 | Present |
+| 18650 holder | 1 | Two-cell holder |
+| 18650 cells | 2 | Exact model, condition, protection and topology not verified |
+| Chassis, switch and wiring | Present | Physical reassembly not verified |
+
+The L298N is a dual H-bridge. The intended system has two motor groups rather than four independently controlled motor channels.
+
+Do not claim that each motor can be controlled independently.
+
+Do not claim the complete vehicle is operational.
+
+Do not provide instructions for physically energizing or rebuilding the circuit to the user. Any physical wiring or battery validation must be handled by a qualified adult or experienced electronics technician.
+
+The current software phase must remain isolated from physical hardware.
+
+---
+
+# 10. CURRENT REPOSITORY BUILD CONFIGURATION
+
+The native Android project uses:
+
+- Android Gradle Plugin: `8.8.0`;
+- Kotlin: `2.1.10`;
+- Gradle: `8.10.2`;
+- JDK: `17`;
+- compile SDK: `35`;
+- target SDK: `35`;
+- minimum SDK: `26`.
+
+Application ID:
+
+`com.robocar.controller`
+
+Version:
+
+`0.3.0`
+
+The current workflow is:
+
+`.github/workflows/robocar-android-apk.yml`
+
+It:
+
+1. checks out the repository;
+2. installs JDK 17;
+3. installs Gradle 8.10.2;
+4. installs Android SDK 35;
+5. runs Android unit tests;
+6. assembles the Debug APK;
+7. uploads the APK and test report as workflow artifacts.
+
+Important detail:
+
+The repository contains `gradlew`, `gradlew.bat` and `gradle-wrapper.properties`, but the Gradle Wrapper JAR is not currently checked into the repository.
+
+The CI workflow currently uses its pinned Gradle installation directly rather than relying on the missing wrapper JAR.
+
+If you correct the standalone Gradle wrapper, verify that it works locally and in CI. Do not silently assume it is complete.
+
+---
+
+# 11. ACTUAL BUILD STATUS — DO NOT CONFUSE BUILD AND UI ACCEPTANCE
+
+The GitHub Actions Android build was previously completed successfully.
+
+Workflow run ID:
+
+`46226981338`
+
+The logs showed successful execution of:
+
+- `:app:compileDebugKotlin`;
+- `:app:compileDebugUnitTestKotlin`;
+- `:app:testDebugUnitTest`;
+- `:app:assembleDebug`.
+
+The reported build result was:
+
+`BUILD SUCCESSFUL`
+
+The Debug APK artifact was generated.
+
+This confirms that the Android source compiled and the unit-test task completed successfully in that CI run.
+
+**It does NOT confirm that the Android UI matches the Google AI Studio screenshots.**
+
+The user explicitly rejected the current visual result.
+
+Current acceptance status:
+
+| Area | Status |
+|---|---|
+| New Google AI Studio repository | Exists and is authoritative |
+| React/Vite source | Present |
+| Native Android Gradle project | Present |
+| Kotlin compilation | Previously passed in CI |
+| Android unit-test task | Previously passed in CI |
+| Debug APK assembly | Previously passed in CI |
+| Mock Mode architecture | Implemented in source; behavior still requires verification |
+| Activity Log | Implemented in source; behavior still requires verification |
+| Dashboard visual parity | NOT ACCEPTED |
+| Settings visual parity | NOT ACCEPTED |
+| Actual APK screenshot comparison | NOT VERIFIED |
+| Real HC-05 connection | NOT IMPLEMENTED / NOT ALLOWED IN P4 |
+| Physical robot operation | NOT TESTED |
+
+Never mark Dashboard or Settings as accepted just because Gradle builds.
+
+---
+
+# 12. KNOWN MISSING REFERENCE FILES IN THE ACTIVE REPOSITORY
+
+The active repository includes several project documents under:
+
+`public/assets/aistudio/`
+
+Important documents:
+
+- `ROBOCAR_PROJECT_FINAL_v2.3_8c583070.md`
+- `ROBOT_CAR_PROJECT_HANDOVER_v0.3_a2eadea0.md`
+- `APP_FIRMWARE_ROADMAP_c6c6a695.md`
+- `CURRENT_STATUS_AND_NEXT_STEPS_b3a3c9be.md`
+- `LEGACY_CODE_ANALYSIS_fc165a4b.md`
+- `MOTOR_OUTPUT_DIRECTION_CORRECTION_1a530298.md`
+- `RC_MAN_VIDEO_REFERENCE_f0a27023.md`
+- `SCHEMATIC_RC_MAN_RECREATION_2026-11-28_eba91356.md`
+- `EXTERNAL_SOURCES_1266cf98.md`
+
+The repository also contains:
+
+`public/assets/aistudio/Schematic_Adruino-rc-car-bluetooth_2026-11-28_d98c2e37.svg`
+
+However, the inspected active repository does not contain:
+
+- `Screenshot (70).png`;
+- `Screenshot (71).png`;
+- the referenced legacy `.ino` source;
+- the referenced user-redrawn schematic PNG.
+
+Do not assume these missing files are available in the current repository.
+
+The two UI screenshots will be supplied separately as visual references.
+
+Do not fabricate missing firmware, hardware photos or wiring evidence.
+
+---
+
+# 13. CURRENT PROJECT PHASE AND NEXT TASK
+
+The current stage is **P4 — Native Android Project Completion, Mock Mode**.
+
+P4 is not complete from the user's perspective because the UI visual acceptance has failed.
+
+The immediate next task is:
+
+## P4 UI CORRECTION — FAITHFUL ANDROID PORT OF THE GOOGLE AI STUDIO UI
+
+Perform the following in order:
+
+### Step 1 — Audit before editing
+
+Inspect the entire active repository.
+
+Read the project documentation under `public/assets/aistudio/`.
+
+Inspect:
+
+- React source;
+- the two attached screenshots;
+- `MainActivity.kt`;
+- `DashboardScreen.kt`;
+- `SettingsScreen.kt`;
+- `ActivityLogScreen.kt`;
+- `RobocarViewModel.kt`;
+- current domain and transport classes;
+- Android manifest and Gradle configuration.
+
+Create a precise comparison between the canonical UI and current Android implementation.
+
+Identify every material visual mismatch.
+
+### Step 2 — Correct the native Android UI
+
+Port the original interface into Jetpack Compose faithfully.
+
+Do not create a new design.
+
+Preserve the existing state, callbacks, ViewModel, domain logic, and MockBluetoothTransport.
+
+Correct the visual presentation and navigation where necessary.
+
+Do not change the real hardware transport state.
+
+### Step 3 — Preserve P4 functionality
+
+Verify:
+
+- Mock Mode indicator;
+- simulated device labels;
+- no runtime Bluetooth permission request in Mock Mode;
+- split-pad and split-stick controls;
+- throttle;
+- steering;
+- gear selection;
+- STOP latch;
+- simulated speedometer;
+- simulated road/chassis preview;
+- Settings language;
+- default control mode;
+- trim;
+- reset;
+- Activity Log category filters;
+- Clear Log.
+
+Keep technical protocol information outside the canonical two-card Settings composition.
+
+### Step 4 — Visual validation
+
+Render the native Android screens in an emulator or equivalent real Android rendering environment.
+
+Capture screenshots of:
+
+- Dashboard;
+- Settings;
+- Activity Log.
+
+Compare Dashboard and Settings directly against the two canonical screenshots.
+
+Check:
+
+- overall layout;
+- panel positions;
+- relative dimensions;
+- margins and spacing;
+- typography;
+- colors;
+- control shapes;
+- screen orientation;
+- scrolling;
+- visibility of STOP;
+- visibility of the navigation and connection state.
+
+Make corrections until the UI is demonstrably close to the provided references.
+
+If an emulator is unavailable, say so explicitly. Do not invent screenshots or claim that visual parity was verified from source code alone.
+
+### Step 5 — Build and test
+
+After UI corrections:
+
+- run Android unit tests;
+- run `assembleDebug`;
+- resolve compile errors;
+- verify the APK artifact exists;
+- verify the actual build commit and workflow result.
+
+Do not change the firmware or enable Bluetooth Classic transport.
+
+---
+
+# 14. FUTURE ROADMAP — DO NOT SKIP PHASES
+
+Keep the project's phase boundaries clear.
+
+## P0 — Arduino/PC baseline
+
+DONE.
+
+Arduino UNO was detected over USB and Blink Verify/Upload succeeded.
+
+This was not a complete vehicle test.
+
+## P1 — Legacy firmware verification
+
+PENDING.
+
+The legacy `.ino` must be inspected and its compile status recorded when the source is available.
+
+Do not overwrite the original legacy source.
+
+## P2 — Physical schematic review and recovery
+
+PENDING.
+
+The latest user-redrawn schematic must be checked against the actual hardware by a qualified adult or experienced electronics technician.
+
+Do not claim that the drawing has been physically verified.
+
+## P3 — Restore legacy behavior
+
+PENDING.
+
+This is a separate future hardware recovery stage.
+
+Do not start it during the current Mock Mode Android work.
+
+## P4 — Native Android Mock Mode completion
+
+CURRENT STAGE.
+
+The immediate priority is correcting the native Android Dashboard and Settings UI so that they match the Google AI Studio screenshots, while preserving the current architecture and P4 functionality.
+
+## P5 — Native Bluetooth Classic integration
+
+FUTURE.
+
+Only after the user explicitly authorizes the next phase and the hardware baseline is ready.
+
+The intended Bluetooth technology is Bluetooth Classic RFCOMM/SPP for HC-05, not BLE.
+
+## P6 — New firmware and versioned protocol
+
+FUTURE.
+
+The app and firmware must be upgraded together with an explicit compatibility declaration.
+
+Do not implement this during P4.
+
+Do not invent additional phases, features, priorities or acceptance criteria beyond the established project direction without the user's approval.
+
+---
+
+# 15. STRICT DEVELOPMENT RULES
+
+These rules are mandatory.
+
+1. Continue the active repository. Never start a new replacement project.
+2. Never use the old repository as the active coding base.
+3. Treat the two attached screenshots as the canonical UI reference.
+4. Do not reuse the old version 1.0 Android UI.
+5. Do not redesign the interface according to personal preference.
+6. Keep Kotlin, Jetpack Compose, Material 3 and MVVM for the native APK.
+7. Preserve the existing React source.
+8. Preserve existing domain logic and ViewModel functionality unless a verified bug requires a change.
+9. Keep `MockBluetoothTransport` active.
+10. Never activate `AndroidClassicBluetoothTransport` during P4.
+11. Never send actual motor commands during Mock Mode.
+12. Never modify Arduino firmware during P4.
+13. Never invent sensor telemetry or hardware test results.
+14. Never claim visual acceptance based only on a successful build.
+15. Never state that a task is complete if it has only been partially checked.
+16. Do not silently remove existing features.
+17. Do not introduce unrelated features.
+18. Do not create unnecessary documentation or replacement ZIP files unless requested.
+19. Make changes in the active project and provide a clear list of changed files.
+20. When something cannot be verified, state the limitation explicitly.
+
+## User workflow and communication
+
+The user prefers:
+
+- Vietnamese communication;
+- precise technical explanations;
+- direct implementation;
+- real build and test results;
+- exact file paths;
+- no invented project phases;
+- no unnecessary handover files;
+- no vague claims such as "looks good" or "should work".
+
+Do not ask the user to repeat information already present in this handover or repository.
+
+When code changes are made, explain which files changed and why.
+
+---
+
+# 16. REQUIRED COMPLETION REPORT
+
+When P4 UI correction is finished, report:
+
+1. Exact repository and branch used.
+2. Commit SHA containing the changes.
+3. Files changed.
+4. Which parts of Dashboard were corrected.
+5. Which parts of Settings were corrected.
+6. How Activity Log remains accessible.
+7. How Mock Mode and STOP were verified.
+8. Unit-test result.
+9. Gradle build result.
+10. Whether an actual Android emulator screenshot comparison was completed.
+11. Any remaining visual differences or limitations.
+12. Exact Debug APK artifact location or GitHub Actions artifact reference.
+
+Use separate statuses:
+
+- CODE COMPLETE;
+- BUILD PASS;
+- UNIT TEST PASS;
+- VISUAL REVIEW PASS;
+- USER ACCEPTANCE PENDING or ACCEPTED.
+
+Do not combine these statuses into one overall PASS.
+
+---
+
+# FINAL INSTRUCTION
+
+Continue the existing ROBOCAR Controller project from its current repository state.
+
+The highest-priority task is to correct the native Android UI so that the Dashboard and Settings faithfully reproduce `Screenshot (70).png` and `Screenshot (71).png`.
+
+The user has already rejected the current Android UI because it resembles the older version 1.0 design.
+
+Do not repeat that mistake.
+
+Do not create another generic UI.
+
+Do not merely make Gradle build successfully and call the project complete.
+
+Inspect the real reference, preserve the existing application architecture, implement the correct visual design in native Jetpack Compose, verify it, and report the actual results honestly.
