@@ -3,8 +3,9 @@ package com.robocar.controller.protocol
 import com.robocar.controller.domain.model.DifferentialCommand
 
 /**
- * Bounds ROBOCAR v2 joystick traffic to the rate supported by the 9600-baud
- * SPP link. Zero-output commands bypass pacing so release-to-stop is immediate.
+ * Bounds ROBOCAR v2 joystick traffic to 10 Hz, leaving enough time for the
+ * Arduino UNO SoftwareSerial link to return ACK frames at 9600 baud.
+ * Zero-output commands bypass pacing so release-to-stop is immediate.
  */
 class V2DriveCommandRateLimiter(
     private val minimumIntervalMs: Long = DEFAULT_MINIMUM_INTERVAL_MS
@@ -38,6 +39,6 @@ class V2DriveCommandRateLimiter(
     }
 
     companion object {
-        const val DEFAULT_MINIMUM_INTERVAL_MS = 40L
+        const val DEFAULT_MINIMUM_INTERVAL_MS = 100L
     }
 }

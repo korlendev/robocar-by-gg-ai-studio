@@ -43,11 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ControlMode
-import com.robocar.controller.domain.model.FirmwareProtocolMode
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BorderSlate
 import com.robocar.controller.ui.theme.SurfacePanel
-import com.robocar.controller.ui.theme.StatusAmber
 import com.robocar.controller.ui.viewmodel.RobocarUiState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -59,7 +57,6 @@ fun SettingsScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onDefaultModeChange: (ControlMode) -> Unit,
     onTrimChange: (Int) -> Unit,
-    onFirmwareProtocolModeChange: (FirmwareProtocolMode) -> Unit,
     onReset: () -> Unit
 ) {
     val isVi = state.settings.language == AppLanguage.VI
@@ -70,7 +67,6 @@ fun SettingsScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         val useSideBySide = maxWidth >= 540.dp
-        val canSwitchFirmwareMode = state.connectionState == com.robocar.controller.domain.model.ConnectionState.DISCONNECTED
 
         Column(
             modifier = Modifier
@@ -121,79 +117,6 @@ fun SettingsScreen(
                 )
             }
 
-            FirmwareProtocolCard(
-                state = state,
-                isVi = isVi,
-                enabled = canSwitchFirmwareMode,
-                onModeChange = onFirmwareProtocolModeChange,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
-
-@Composable
-private fun FirmwareProtocolCard(
-    state: RobocarUiState,
-    isVi: Boolean,
-    enabled: Boolean,
-    onModeChange: (FirmwareProtocolMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isV2 = state.settings.firmwareProtocolMode == FirmwareProtocolMode.ROBOCAR_V2
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = SurfacePanel,
-        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.22f)),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Text(
-                text = if (isVi) "Giao thức firmware" else "Firmware Protocol",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFF8FAFC)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TactileSettingChoice(
-                    label = "Legacy RC Man",
-                    selected = !isV2,
-                    enabled = enabled,
-                    onClick = { onModeChange(FirmwareProtocolMode.LEGACY_RC_MAN) },
-                    modifier = Modifier.weight(1f)
-                )
-                TactileSettingChoice(
-                    label = "ROBOCAR v2 · P6",
-                    selected = isV2,
-                    enabled = enabled,
-                    onClick = { onModeChange(FirmwareProtocolMode.ROBOCAR_V2) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Text(
-                text = when {
-                    isV2 && isVi -> "Chỉ chọn ROBOCAR v2 sau khi firmware P6 tương ứng đã được cài trên Arduino. App sẽ chờ READY v2 trước khi gửi lệnh điều khiển."
-                    isV2 -> "Select ROBOCAR v2 only after the matching P6 firmware is installed. The app waits for READY v2 before sending drive commands."
-                    isVi -> "Mặc định an toàn tương thích firmware RC Man hiện tại: lệnh một ký tự, PWM cố định 150, không ACK hoặc watchdog."
-                    else -> "Default for the existing RC Man firmware: one-character commands, fixed PWM 150, no ACK or watchdog."
-                },
-                fontSize = 10.sp,
-                color = if (isV2) StatusAmber else Color(0xFF94A3B8)
-            )
-            if (!enabled) {
-                Text(
-                    text = if (isVi) "Ngắt kết nối Bluetooth trước khi đổi giao thức." else "Disconnect Bluetooth before changing protocol mode.",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = StatusAmber
-                )
-            }
         }
     }
 }
@@ -407,19 +330,6 @@ private fun TrimAndResetCard(
                     color = Color(0xFF94A3B8),
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                if (!isMockMode) {
-                    Text(
-                        text = if (isVi) {
-                            "Firmware legacy cố định PWM 150; Trim chỉ có tác dụng trong mô phỏng."
-                        } else {
-                            "Legacy firmware is fixed at PWM 150; trim applies to simulation only."
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFFBBF24),
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

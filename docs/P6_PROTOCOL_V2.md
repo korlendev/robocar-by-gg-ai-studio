@@ -51,11 +51,14 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
    not silently resume the previous command.
 
 The Android implementation sends PING approximately every 350 ms after READY.
-Joystick CMD frames are rate-limited to at most 25 per second (40 ms minimum
-spacing), duplicate channel commands are suppressed, and a zero-output command
-bypasses the limiter so releasing the control is not delayed by pacing. Intermediate
-high-frequency UI samples are not queued into a stale backlog.
-If PONG/ACK traffic is absent for 1700 ms, the app requests STOP and disconnects.
+Joystick CMD frames are rate-limited to at most 10 per second (100 ms minimum
+spacing) to leave room for SoftwareSerial transmit/receive turnaround and ACK
+traffic. Duplicate channel commands are suppressed, and a zero-output command
+bypasses the limiter so releasing the control is not delayed by pacing.
+Intermediate high-frequency UI samples are not queued into a stale backlog.
+If PONG/ACK traffic is absent for 1700 ms, the app requests STOP and locks drive
+input while leaving the Bluetooth socket open for diagnosis. Protocol errors also
+request STOP and lock drive input without automatically closing the socket.
 The firmware watchdog is the independent final dead-man timeout.
 
 ## Motor channel mapping
@@ -71,7 +74,7 @@ claimed verified by a compile.
 
 ## Safety / verification limits
 
-- The legacy sketch is preserved byte-for-byte and remains the default app mode.
+- The legacy sketch is not supported by the current app; the P6 sketch is the sole live protocol.
 - P6's all-lowercase rb2, host frames are designed not to match the legacy
   uppercase command switch.
 - STOP sets motor-control outputs to zero but is not a physical battery isolator.
