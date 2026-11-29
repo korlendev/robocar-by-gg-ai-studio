@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -127,22 +126,6 @@ fun RobocarTopBar(
                             modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
                         )
                     }
-                    if (state.isMockMode) {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = StatusAmber.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.65f))
-                        ) {
-                            Text(
-                                text = "MOCK",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = if (isCompactWidth) 8.sp else 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = StatusAmber,
-                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
                 }
 
                 // Center: Canonical underline navigation (Control | Settings)
@@ -181,13 +164,13 @@ fun RobocarTopBar(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 ModeSegmentButton(
-                                    label = if (isVi) "Nút tách đôi" else "Pads",
+                                    label = if (isVi) "Nút tách đôi" else "Split Pads",
                                     selected = state.controlMode == ControlMode.SPLIT_PADS,
                                     isCompact = isCompactWidth,
                                     onClick = { onSelectControlMode(ControlMode.SPLIT_PADS) }
                                 )
                                 ModeSegmentButton(
-                                    label = if (isVi) "Cần gạt đôi" else "Sticks",
+                                    label = if (isVi) "Cần gạt đôi" else "Split Sticks",
                                     selected = state.controlMode == ControlMode.SPLIT_STICKS,
                                     isCompact = isCompactWidth,
                                     onClick = { onSelectControlMode(ControlMode.SPLIT_STICKS) }
@@ -195,47 +178,6 @@ fun RobocarTopBar(
                             }
                         }
                     }
-
-                // Compact Activity Log Trigger (keeps canonical Control & Settings clean)
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (activeRoute == RobocarRoute.LOGS) {
-                        AccentCyan.copy(alpha = 0.18f)
-                    } else {
-                        Color(0xFF0B111C)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (activeRoute == RobocarRoute.LOGS) AccentCyan.copy(alpha = 0.7f) else BorderSlate
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            onSelectRoute(
-                                if (activeRoute == RobocarRoute.LOGS) RobocarRoute.CONTROL else RobocarRoute.LOGS
-                            )
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = if (isVi) "Nhật ký" else "Logs",
-                            tint = if (activeRoute == RobocarRoute.LOGS) AccentCyan else Color(0xFF94A3B8),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "${state.logs.size}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (activeRoute == RobocarRoute.LOGS) AccentCyan else Color(0xFFCBD5E1)
-                        )
-                    }
-                }
 
                 // Red/Green Bluetooth Status LED Pill (Explicitly labeled MOCK in Mock Mode)
                 val ledColor = when {
@@ -264,9 +206,6 @@ fun RobocarTopBar(
                         }
                         Text(
                             text = when {
-                                state.isMockMode && isConnected -> "MOCK SIM"
-                                state.isMockMode && isConnecting -> "..."
-                                state.isMockMode -> "MOCK IDLE"
                                 isConnected -> if (isVi) "Đã BT" else "BT On"
                                 isConnecting -> "..."
                                 else -> if (isVi) "Chưa BT" else "No BT"
@@ -305,8 +244,6 @@ fun RobocarTopBar(
                             text = when {
                                 isConnected && state.connectedDevice != null ->
                                     state.connectedDevice.name
-                                state.isMockMode ->
-                                    if (isVi) "Chọn Demo" else "Demo BT"
                                 else ->
                                     if (isVi) "Kết nối BT" else "Connect BT"
                             },
