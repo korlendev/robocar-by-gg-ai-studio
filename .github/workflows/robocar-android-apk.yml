@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/p6-protocol-v2-foundation
     paths:
       - "android-app/**"
       - "firmware/**"
