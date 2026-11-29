@@ -378,7 +378,7 @@ private fun HeaderNavItem(
         modifier = Modifier
             .clickable(onClick = onClick)
             .padding(horizontal = 5.dp)
-            .widthInHeader(minWidth = 44.dp),
+            .width(58.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
