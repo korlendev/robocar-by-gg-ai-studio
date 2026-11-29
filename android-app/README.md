@@ -28,6 +28,6 @@ Standalone Gradle Android project (P4 Mock Mode Completion) for controlling a fo
 
 ## Cloud APK build
 
-The repository workflow `.github/workflows/robocar-android-apk.yml` builds this standalone project on GitHub Actions using JDK 17, Gradle 8.10.2 and Android SDK 35. The runner generates the missing `gradle-wrapper.jar`, runs `testDebugUnitTest` and `assembleDebug`, then publishes the Debug APK as the `robocar-controller-debug-apk` workflow artifact.
+The repository workflow `.github/workflows/robocar-android-apk.yml` builds this project on GitHub Actions using JDK 17, the pinned Gradle 8.10.2 runner installation and Android SDK 35. It verifies the checked-in Gradle Wrapper scripts and properties, runs `testDebugUnitTest` and `assembleDebug`, then publishes the Debug APK as the `robocar-controller-debug-apk` workflow artifact. The Gradle Wrapper JAR is not currently checked into the repository; CI does not depend on it because the runner invokes its pinned Gradle installation directly.
 
 The Android UI source is not rewritten by the build workflow. The active transport remains `MockBluetoothTransport`; real HC-05 RFCOMM transport remains inactive.
