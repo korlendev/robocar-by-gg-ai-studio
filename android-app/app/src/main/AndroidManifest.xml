@@ -9,11 +9,8 @@
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 
-    <!-- Android 12+ (API 31+) runtime Bluetooth Classic permissions -->
+    <!-- Android 12+ (API 31+) permission for paired-device SPP connections -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission
-        android:name="android.permission.BLUETOOTH_SCAN"
-        android:usesPermissionFlags="neverForLocation" />
 
     <uses-feature
         android:name="android.hardware.bluetooth"

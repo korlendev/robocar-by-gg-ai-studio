@@ -27,8 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import com.robocar.controller.bluetooth.AndroidClassicBluetoothTransport
 import com.robocar.controller.bluetooth.BluetoothTransport
-import com.robocar.controller.bluetooth.MockBluetoothTransport
 import com.robocar.controller.ui.components.BluetoothDeviceSheet
 import com.robocar.controller.ui.components.RobocarTopBar
 import com.robocar.controller.ui.screens.ActivityLogScreen
@@ -46,8 +46,10 @@ enum class RobocarRoute(val label: String) {
 
 class MainActivity : ComponentActivity() {
 
-    // P4 Mock Mode: keep MockBluetoothTransport active; do NOT activate AndroidClassicBluetoothTransport.
-    private val transport: BluetoothTransport by lazy { MockBluetoothTransport() }
+    // P5 live mode: connect only to an already-paired HC-05 after explicit user selection.
+    private val transport: BluetoothTransport by lazy {
+        AndroidClassicBluetoothTransport(applicationContext)
+    }
 
     private val viewModel: RobocarViewModel by viewModels {
         RobocarViewModel.Factory(transport)
@@ -65,9 +67,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hideSystemBars()
-        if (!transport.isMock) {
-            ensureBluetoothPermissions()
-        }
+        // Ask for Bluetooth permission only after the user opens the device picker.
 
         setContent {
             RobocarTheme {
@@ -86,6 +86,12 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
+    }
+
+    override fun onPause() {
+        // Legacy firmware has no disconnect watchdog; request logic STOP before leaving the app.
+        viewModel.triggerEmergencyStop()
+        super.onPause()
     }
 
     private fun hideSystemBars() {

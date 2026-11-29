@@ -64,8 +64,8 @@ class AndroidClassicBluetoothTransport(
     private val _events = MutableSharedFlow<TransportEvent>(extraBufferCapacity = 64)
     override val events: Flow<TransportEvent> = _events.asSharedFlow()
 
-    private var socket: BluetoothSocket? = null
-    private var outputStream: OutputStream? = null
+    @Volatile private var socket: BluetoothSocket? = null
+    @Volatile private var outputStream: OutputStream? = null
     private var readerJob: Job? = null
 
     private fun hasConnectPermission(): Boolean {
@@ -135,18 +135,7 @@ class AndroidClassicBluetoothTransport(
         )
 
         try {
-            // Cancel discovery before socket connect if scan permission is granted
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.BLUETOOTH_SCAN
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
-                if (btAdapter.isDiscovering) {
-                    btAdapter.cancelDiscovery()
-                }
-            }
-
+            // Paired-device SPP only; this app does not initiate discovery scans.
             val rfcommSocket = remoteDevice.createRfcommSocketToServiceRecord(SPP_UUID)
             rfcommSocket.connect()
 
@@ -193,8 +182,11 @@ class AndroidClassicBluetoothTransport(
                     )
                 }
             } finally {
-                if (_connectionState.value == ConnectionState.CONNECTED) {
-                    cleanupSocket()
+                // Prevent an old reader from closing a newer socket after a rapid reconnect.
+                if (socket === activeSocket &&
+                    _connectionState.value == ConnectionState.CONNECTED
+                ) {
+                    cleanupSocket(expectedSocket = activeSocket)
                     _connectionState.value = ConnectionState.DISCONNECTED
                     _connectedDevice.value = null
                     _events.emit(
@@ -232,7 +224,10 @@ class AndroidClassicBluetoothTransport(
         }
     }
 
-    private fun cleanupSocket() {
+    private fun cleanupSocket(expectedSocket: BluetoothSocket? = null) {
+        val active = socket
+        if (expectedSocket != null && active !== expectedSocket) return
+
         readerJob?.cancel()
         readerJob = null
         try {
@@ -241,10 +236,10 @@ class AndroidClassicBluetoothTransport(
         }
         outputStream = null
         try {
-            socket?.close()
+            active?.close()
         } catch (_: IOException) {
         }
-        socket = null
+        if (socket === active) socket = null
     }
 
     override fun close() {
