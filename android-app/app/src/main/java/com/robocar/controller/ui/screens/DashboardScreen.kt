@@ -1081,7 +1081,7 @@ private fun GearShifterPanel(
                         val progress = (4 - activeGear).coerceIn(0, 3) / 3f
                         Box(
                             modifier = Modifier
-                                .offset(y = (maxHeight - 25.dp).coerceAtLeast(0.dp) * progress)
+                                .offset(y = (railHeight - 25.dp).coerceAtLeast(0.dp) * progress)
                                 .size(width = 27.dp, height = 25.dp)
                                 .background(
                                     if (activeGear == 4) StatusAmber else AccentCyan,
