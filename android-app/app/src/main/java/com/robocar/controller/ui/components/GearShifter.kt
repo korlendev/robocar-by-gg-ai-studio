@@ -1,8 +1,8 @@
 package com.robocar.controller.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,10 +80,11 @@ fun GearShifter(
     val targetProgress = draggingProgress ?: gearToProgress(activeGear)
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = tween(
-            durationMillis = if (draggingProgress != null) 0 else 320,
-            easing = FastOutSlowInEasing
-        ),
+        animationSpec = if (draggingProgress != null) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.9f, stiffness = 420f)
+        },
         label = "gearLeverProgress"
     )
 
