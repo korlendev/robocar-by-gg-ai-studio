@@ -1,6 +1,7 @@
 package com.robocar.controller.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -69,6 +70,7 @@ fun SpeedometerGauge(
     activeGear: Int,
     isEmergencyStopped: Boolean,
     isVi: Boolean,
+    isMockMode: Boolean,
     modifier: Modifier = Modifier
 ) {
     val rawLivePercent = if (isEmergencyStopped) {
@@ -79,7 +81,7 @@ fun SpeedometerGauge(
 
     val animatedLive by animateFloatAsState(
         targetValue = rawLivePercent,
-        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f),
         label = "speedLive"
     )
     val animatedLimit by animateFloatAsState(
@@ -333,28 +335,13 @@ fun SpeedometerGauge(
                         style = Stroke(width = (2f * scale).coerceAtLeast(1.5f * density))
                     )
 
-                    // 7. Center-Bottom Digital % Readout inside dial opening
-                    val centerPercentStyle = TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = (13.5f * scaleDp).coerceIn(10f, 17f).sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isEmergencyStopped) Color(0xFFFB7185) else Color(0xFFF8FAFC)
-                    )
-                    val pctLayout = textMeasurer.measure("$shownPercent%", style = centerPercentStyle)
-                    drawText(
-                        textLayoutResult = pctLayout,
-                        topLeft = Offset(
-                            x = arcCenter.x - pctLayout.size.width / 2f,
-                            y = (arcCenter.y + radius * 0.56f).coerceAtMost(size.height - pctLayout.size.height)
-                        )
-                    )
                 }
 
                 // Vertical Divider + Compact Right-Side Telemetry
                 Row(
                     modifier = Modifier
                         .height(IntrinsicSize.Min)
-                        .widthIn(min = 76.dp),
+                        .widthIn(min = 96.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -386,22 +373,56 @@ fun SpeedometerGauge(
                             )
                         }
                         Text(
-                            text = "${if (isVi) "Số" else "Gear"} $activeGear · $targetLimitPercent%",
+                            text = "${if (isVi) "SỐ" else "GEAR"} $activeGear",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = AccentCyan.copy(alpha = 0.9f),
                             maxLines = 1
                         )
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            Text(
+                                text = if (isVi) "ĐIỆN ÁP" else "VOLTAGE",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "--.- V",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFE2E8F0),
+                                maxLines = 1
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            Text(
+                                text = if (isVi) "DÒNG ĐIỆN" else "CURRENT",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "--.-- A",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFE2E8F0),
+                                maxLines = 1
+                            )
+                        }
                         Text(
-                            text = if (isEmergencyStopped) {
-                                "STOP · L:0 R:0"
+                            text = if (isMockMode) {
+                                if (isVi) "CHỈ MÔ PHỎNG" else "SIM · NO SENSOR"
                             } else {
-                                "L:${command.left} · R:${command.right}"
+                                if (isVi) "CHỜ DỮ LIỆU" else "WAITING DATA"
                             },
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            color = if (isEmergencyStopped) SafetyCrimson else Color(0xFF94A3B8),
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = StatusAmber,
                             maxLines = 1
                         )
                     }
