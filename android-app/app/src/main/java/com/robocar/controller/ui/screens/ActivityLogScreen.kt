@@ -236,7 +236,7 @@ fun ActivityLogScreen(
                     )
                 }
                 Text(
-                    text = if (isMockMode) {
+                    text = if (state.isMockMode) {
                         if (isVi) {
                             "Mô phỏng ROBOCAR Protocol v2: frame rb2, READY/ACK/PONG và watchdog 1250 ms. Không gửi lệnh tới phần cứng."
                         } else {
