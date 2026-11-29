@@ -565,8 +565,6 @@ class RobocarViewModel(
 
     private fun canAdjustLiveSpeed(): Boolean = true
 
-    private fun canAdjustLiveSpeed(): Boolean = true
-
     fun runMotorGroupTest(group: String) {
         if (_uiState.value.connectionState != ConnectionState.CONNECTED) return
         if (!transport.isMock) {
