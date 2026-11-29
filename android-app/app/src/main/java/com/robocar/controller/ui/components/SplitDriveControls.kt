@@ -2,7 +2,7 @@ package com.robocar.controller.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -526,7 +526,7 @@ private fun TactileDrivePad(
 ) {
     val pressOffsetY by animateDpAsState(
         targetValue = if (active) 2.dp else 0.dp,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 720f),
         label = "drivePadPress"
     )
 
