@@ -53,7 +53,6 @@ import kotlin.math.sin
 
 private const val GAUGE_START_DEG = 150f
 private const val GAUGE_SWEEP_DEG = 240f
-private const val LEGACY_PWM_PERCENT = 150f / 255f * 100f
 
 private fun resolveSpeedColor(livePercent: Float, stopped: Boolean): Color = when {
     stopped -> SafetyCrimson
@@ -70,18 +69,13 @@ fun SpeedometerGauge(
     isEmergencyStopped: Boolean,
     isVi: Boolean,
     isMockMode: Boolean,
-    isLegacyMode: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val displayLimitPercent = if (!isLegacyMode) {
-        targetLimitPercent.coerceIn(0, 100).toFloat()
+    val displayLimitPercent = targetLimitPercent.coerceIn(0, 100).toFloat()
+    val rawLivePercent = if (isEmergencyStopped) {
+        0f
     } else {
-        LEGACY_PWM_PERCENT
-    }
-    val rawLivePercent = when {
-        isEmergencyStopped -> 0f
-        isLegacyMode && (command.left != 0 || command.right != 0) -> LEGACY_PWM_PERCENT
-        else -> ((max(abs(command.left), abs(command.right)) / 255f) * 100f).coerceIn(0f, 100f)
+        ((max(abs(command.left), abs(command.right)) / 255f) * 100f).coerceIn(0f, 100f)
     }
 
     val animatedLive by animateFloatAsState(
@@ -121,10 +115,10 @@ fun SpeedometerGauge(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = when {
-                        isMockMode -> if (isVi) "Đồng hồ tốc độ" else "Speedometer"
-                        isLegacyMode -> if (isVi) "PWM lệnh" else "PWM Command"
-                        else -> if (isVi) "Mức lệnh điều khiển" else "Drive Command Level"
+                    text = if (isMockMode) {
+                        if (isVi) "Đồng hồ tốc độ" else "Speedometer"
+                    } else {
+                        if (isVi) "Mức lệnh điều khiển" else "Drive Command Level"
                     },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -137,38 +131,28 @@ fun SpeedometerGauge(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    if (!isLegacyMode) {
-                        Text(
-                            text = if (isVi) "Giới hạn: $targetLimitPercent%" else "Limit: $targetLimitPercent%",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AccentCyan.copy(alpha = 0.9f)
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = AccentCyan.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f)),
-                            modifier = Modifier.size(18.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "$activeGear",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = AccentCyan
-                                )
-                            }
+                    Text(
+                        text = if (isVi) "Giới hạn: $targetLimitPercent%" else "Limit: $targetLimitPercent%",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentCyan.copy(alpha = 0.9f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = AccentCyan.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f)),
+                        modifier = Modifier.size(18.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "$activeGear",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AccentCyan
+                            )
                         }
-                    } else {
-                        Text(
-                            text = if (isVi) "PWM CỐ ĐỊNH: 150" else "FIXED PWM: 150",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = StatusAmber
-                        )
                     }
                 }
             }
@@ -374,11 +358,7 @@ fun SpeedometerGauge(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = if (!isLegacyMode) {
-                                if (isVi) "ĐẦU RA" else "OUTPUT"
-                            } else {
-                                if (isVi) "PWM LỆNH" else "PWM CMD"
-                            },
+                            text = if (isVi) "ĐẦU RA" else "OUTPUT",
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF94A3B8),
