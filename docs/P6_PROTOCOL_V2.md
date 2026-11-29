@@ -33,7 +33,7 @@ intentional: the legacy sketch reacts only to uppercase one-byte commands
 | Host → MCU | rb2,stop | Set both channels to zero |
 | MCU → Host | rb2,ack,0 | STOP accepted |
 | MCU → Host | rb2,status,ROBOCAR-P6,0,0,tripped | Watchdog stopped outputs and disarmed session |
-| MCU → Host | rb2,err,CODE | Frame/session/sequence error |
+| MCU → Host | rb2,err,CODE | Frame/session/sequence/character error |
 
 Sequence numbers range from 1 to 65535, are shared by CMD and PING, and must
 increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
