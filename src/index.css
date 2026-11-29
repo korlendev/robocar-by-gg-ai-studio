@@ -1,0 +1,201 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant compact-landscape {
+  @media (orientation: landscape) and (max-height: 540px), (max-width: 767px) and (orientation: portrait) {
+    @slot;
+  }
+}
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #06080d;
+    color: #f1f5f9;
+    overscroll-behavior-y: contain;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Force mobile phones in portrait into full-screen rotated landscape cockpit */
+@media (max-width: 767px) and (orientation: portrait) {
+  html,
+  body {
+    overflow: hidden;
+    width: 100vw;
+    height: 100dvh;
+  }
+
+  .robocar-landscape-shell {
+    position: fixed;
+    top: 0;
+    left: 100vw;
+    width: 100dvh;
+    height: 100vw;
+    min-height: 0;
+    transform-origin: top left;
+    transform: rotate(90deg);
+    overflow: hidden;
+  }
+}
+
+@keyframes road-scroll-forward {
+  from {
+    transform: translate3d(0, -32px, 0);
+  }
+  to {
+    transform: translate3d(0, 0px, 0);
+  }
+}
+
+@keyframes road-scroll-reverse {
+  from {
+    transform: translate3d(0, 0px, 0);
+  }
+  to {
+    transform: translate3d(0, -32px, 0);
+  }
+}
+
+.animate-road-forward {
+  will-change: transform;
+  animation: road-scroll-forward var(--road-duration, 0.55s) linear infinite;
+}
+
+.animate-road-reverse {
+  will-change: transform;
+  animation: road-scroll-reverse var(--road-duration, 0.55s) linear infinite;
+}
+
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes bt-blink-red {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.25;
+    transform: scale(0.84);
+  }
+}
+
+.animate-panel-enter {
+  will-change: transform, opacity;
+  animation: panel-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-enter {
+  will-change: transform, opacity;
+  animation: modal-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bt-blink-red {
+  will-change: transform, opacity;
+  animation: bt-blink-red 1s ease-in-out infinite;
+}
+
+/* Precision neon range input styling (used in Settings sliders) */
+input[type='range'].robocar-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].robocar-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 9999px;
+  background: #101724;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+}
+
+input[type='range'].robocar-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -7px;
+  height: 20px;
+  width: 20px;
+  border-radius: 9999px;
+  background: #00e5ff;
+  border: 2px solid #06080d;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.75);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+
+input[type='range'].robocar-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+  background: #67f3ff;
+}
+
+input[type='range'].robocar-slider:focus-visible {
+  outline: none;
+}
+
+input[type='range'].robocar-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.45), 0 0 16px rgba(0, 229, 255, 0.75);
+}
+
+input[type='range'].robocar-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 9999px;
+  background: #101724;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+}
+
+input[type='range'].robocar-slider::-moz-range-thumb {
+  height: 20px;
+  width: 20px;
+  border-radius: 9999px;
+  background: #00e5ff;
+  border: 2px solid #06080d;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

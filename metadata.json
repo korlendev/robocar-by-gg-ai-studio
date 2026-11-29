@@ -1,0 +1,6 @@
+{
+  "name": "ROBOCAR Controller",
+  "description": "Modern dark robotics control interface and native Android Bluetooth Classic RFCOMM/SPP architecture for a 4-wheel Arduino UNO and L298N robot car.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
