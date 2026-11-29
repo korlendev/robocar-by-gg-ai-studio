@@ -1,6 +1,7 @@
 package com.robocar.controller.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -133,7 +134,7 @@ fun RoadSimulationCard(
 
     val tiltDeg by animateFloatAsState(
         targetValue = if (isTurningLeft) -11f else if (isTurningRight) 11f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "carTilt"
     )
     val shiftX by animateFloatAsState(
@@ -148,7 +149,7 @@ fun RoadSimulationCard(
     )
     val headlightAlpha by animateFloatAsState(
         targetValue = if (isForward && !isEmergencyStopped) 1f else 0f,
-        animationSpec = tween(durationMillis = 320),
+        animationSpec = tween(durationMillis = 220),
         label = "headlightBeam"
     )
 
@@ -156,7 +157,7 @@ fun RoadSimulationCard(
     val rightWheelTarget = wheelTone(command.right, isEmergencyStopped)
     val leftWheel by animateColorAsState(
         targetValue = leftWheelTarget,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 220),
         label = "leftWheelColor"
     )
     val rightWheel by animateColorAsState(
