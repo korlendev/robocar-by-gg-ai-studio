@@ -1,7 +1,7 @@
 package com.robocar.controller.ui.screens
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -162,7 +162,7 @@ private fun BeveledEmergencyStopButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val faceOffsetY by animateDpAsState(
         targetValue = if (pressed) 2.dp else 0.dp,
-        animationSpec = tween(durationMillis = 100),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f),
         label = "emergencyStopPress"
     )
 
