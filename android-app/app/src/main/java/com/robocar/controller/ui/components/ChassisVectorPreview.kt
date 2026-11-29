@@ -277,7 +277,9 @@ fun RoadSimulationCard(
 
                     // Detailed top-down robot car vector scaled to viewport height (density-independent)
                     val heightDp = size.height / density
-                    val unit = ((heightDp / 118f).coerceIn(0.55f, 1.45f)) * density
+                    // Scale the vehicle to occupy most of the available road viewport.
+                    // The previous 118.dp reference kept the chassis too small on landscape phones.
+                    val unit = ((heightDp / 88f).coerceIn(0.65f, 1.65f)) * density
                     val densityScale = density
                     withTransform({
                         translate(
