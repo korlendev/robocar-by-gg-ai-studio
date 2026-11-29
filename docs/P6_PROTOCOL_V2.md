@@ -50,6 +50,10 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
    not silently resume the previous command.
 
 The Android implementation sends PING approximately every 350 ms after READY.
+Joystick CMD frames are rate-limited to at most 25 per second (40 ms minimum
+spacing), duplicate channel commands are suppressed, and a zero-output command
+bypasses the limiter so releasing the control is not delayed by pacing. Intermediate
+high-frequency UI samples are not queued into a stale backlog.
 If PONG/ACK traffic is absent for 1700 ms, the app requests STOP and disconnects.
 The firmware watchdog is the independent final dead-man timeout.
 
