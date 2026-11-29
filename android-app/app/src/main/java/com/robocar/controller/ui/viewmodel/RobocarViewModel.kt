@@ -25,6 +25,7 @@ import com.robocar.controller.protocol.RobocarV2ProtocolCodec
 import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
+import com.robocar.controller.protocol.V2DriveCommandRateLimiter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +82,7 @@ class RobocarViewModel(
     private var lastLegacyCommandRequested: Char? = null
     private var legacyCommandRequestId = 0L
     private val v2Codec = RobocarV2ProtocolCodec()
+    private val v2DriveRateLimiter = V2DriveCommandRateLimiter()
     private var heartbeatJob: Job? = null
     private var negotiationTimeoutJob: Job? = null
     private var lastV2ResponseAtMs: Long = 0L
@@ -125,6 +127,7 @@ class RobocarViewModel(
     private fun handleStateChange(event: TransportEvent.StateChanged) {
         when (event.state) {
             ConnectionState.CONNECTED -> {
+                v2DriveRateLimiter.reset()
                 _uiState.update {
                     it.copy(
                         connectionState = ConnectionState.CONNECTED,
@@ -173,6 +176,7 @@ class RobocarViewModel(
                 }
             }
             ConnectionState.CONNECTING -> {
+                v2DriveRateLimiter.reset()
                 lastLegacyCommandRequested = null
                 heartbeatJob?.cancel()
                 negotiationTimeoutJob?.cancel()
@@ -188,6 +192,7 @@ class RobocarViewModel(
                 )
             }
             ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
+                v2DriveRateLimiter.reset()
                 motorTestJob?.cancel()
                 heartbeatJob?.cancel()
                 negotiationTimeoutJob?.cancel()
@@ -265,6 +270,7 @@ class RobocarViewModel(
                                 )
                             )
                         }
+                        v2DriveRateLimiter.reset()
                         appendLog(LogCategory.PROTOCOL, "ROBOCAR Protocol v2 READY", message.deviceRole)
                         startV2Heartbeat()
                     }
@@ -407,7 +413,9 @@ class RobocarViewModel(
                     )
                 }
             } else if (_uiState.value.settings.firmwareProtocolMode == FirmwareProtocolMode.ROBOCAR_V2) {
-                if (_uiState.value.isProtocolReady) {
+                if (_uiState.value.isProtocolReady &&
+                    v2DriveRateLimiter.shouldSend(cmd, System.nanoTime() / 1_000_000L)
+                ) {
                     sendFrame(v2Codec.encode(OutboundIntent.Drive(nextSeq(), cmd)))
                 }
             } else {
@@ -428,6 +436,7 @@ class RobocarViewModel(
     }
 
     private fun latchEmergencyStopState() {
+        v2DriveRateLimiter.reset()
         motorTestJob?.cancel()
         lastLoggedCommand = DifferentialCommand(0, 0)
         _uiState.update {
@@ -589,6 +598,7 @@ class RobocarViewModel(
             appendLog(LogCategory.SAFETY, "Firmware mode locked while connected", "Disconnect before switching protocol.")
             return
         }
+        v2DriveRateLimiter.reset()
         _uiState.update { it.copy(settings = it.settings.copy(firmwareProtocolMode = mode)) }
         appendLog(
             LogCategory.SAFETY,
