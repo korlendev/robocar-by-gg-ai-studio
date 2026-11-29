@@ -315,7 +315,17 @@ class RobocarViewModel(
                     }
                     heartbeatJob?.cancel()
                     appendLog(LogCategory.ERROR, "P6 protocol error", message.code)
-                    viewModelScope.launch { transport.disconnect("P6 protocol error: ${message.code}") }
+                    viewModelScope.launch {
+                        // Try the protocol's unconditional STOP before closing the socket.
+                        runCatching {
+                            transportWriteMutex.withLock {
+                                transport.send(v2Codec.encode(OutboundIntent.Stop))
+                            }
+                        }.onFailure { err ->
+                            appendLog(LogCategory.ERROR, "P6 STOP after protocol error failed", err.message)
+                        }
+                        transport.disconnect("P6 protocol error: ${message.code}")
+                    }
                 }
                 is InboundMessage.Unknown -> appendLog(LogCategory.PROTOCOL, "Unrecognized P6 response", message.raw)
             }
