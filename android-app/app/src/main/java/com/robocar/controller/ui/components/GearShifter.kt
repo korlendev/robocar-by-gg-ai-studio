@@ -109,7 +109,7 @@ fun GearShifter(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = if (isVi) "Cần số" else "Gear",
+                    text = if (isVi) "Hộp số" else "Gearbox",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFF1F5F9),
