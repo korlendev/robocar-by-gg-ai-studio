@@ -106,7 +106,6 @@ fun DashboardScreen(
                 isEmergencyStopped = state.isEmergencyStopped,
                 isVi = isVi,
                 isMockMode = state.isMockMode,
-                isLegacyMode = state.isLegacyLiveMode,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1.10f)
