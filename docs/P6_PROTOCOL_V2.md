@@ -51,10 +51,12 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
    not silently resume the previous command.
 
 The Android implementation sends PING approximately every 350 ms after READY.
-Joystick CMD frames are rate-limited to at most 10 per second (100 ms minimum
-spacing) to leave room for SoftwareSerial transmit/receive turnaround and ACK
-traffic. Duplicate channel commands are suppressed, and a zero-output command
-bypasses the limiter so releasing the control is not delayed by pacing.
+Joystick CMD frames are rate-limited to at most 10 per second. A shared writer
+also enforces a 100 ms minimum quiet interval between every host frame (CMD,
+zero-output CMD, PING, HELLO and STOP). Arduino SoftwareSerial cannot transmit
+and receive simultaneously, so the host leaves enough time for each ACK/PONG
+response before sending another frame. Drive updates remain coalesced by the
+input limiter, and queued CMD/PING frames are dropped after a protocol fault.
 Intermediate high-frequency UI samples are not queued into a stale backlog.
 If PONG/ACK traffic is absent for 1700 ms, the app requests STOP and locks drive
 input while leaving the Bluetooth socket open for diagnosis. Protocol errors also

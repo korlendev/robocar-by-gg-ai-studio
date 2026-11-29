@@ -8,7 +8,7 @@ Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 b
 - **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until `rb2,ready,ROBOCAR-UNO,2` is received.
 - **Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05, 9600 baud.
 - **Frames:** newline-terminated lowercase `rb2,` ASCII frames with sequence numbers, ACK/PONG responses, STOP, and firmware watchdog reporting.
-- **Command pacing:** live drive commands are limited to 10 Hz to leave room for the UNO SoftwareSerial receive/transmit turnaround and ACK traffic.
+- **Command pacing:** live drive input is sampled at 10 Hz; a shared writer enforces a 100 ms minimum quiet interval between every host frame (CMD, PING, STOP and HELLO) because UNO SoftwareSerial cannot transmit and receive at the same time.
 - **Error handling:** a protocol error or missed heartbeat locks drive input, requests STOP, and leaves the Bluetooth socket open for diagnosis. A physical RFCOMM closure is still reported as a Bluetooth disconnect.
 - **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. No voltage/current/RPM telemetry is fabricated.
 

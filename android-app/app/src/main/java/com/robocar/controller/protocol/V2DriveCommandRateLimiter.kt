@@ -5,7 +5,9 @@ import com.robocar.controller.domain.model.DifferentialCommand
 /**
  * Bounds ROBOCAR v2 joystick traffic to 10 Hz, leaving enough time for the
  * Arduino UNO SoftwareSerial link to return ACK frames at 9600 baud.
- * Zero-output commands bypass pacing so release-to-stop is immediate.
+ * Zero-output updates bypass this input-sampling limiter. The shared P6 writer
+ * still enforces a 100 ms wire gap for all frames so UNO SoftwareSerial can
+ * finish ACK/PONG transmission before receiving the next host frame.
  */
 class V2DriveCommandRateLimiter(
     private val minimumIntervalMs: Long = DEFAULT_MINIMUM_INTERVAL_MS

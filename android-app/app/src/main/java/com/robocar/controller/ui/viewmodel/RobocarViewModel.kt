@@ -24,6 +24,7 @@ import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
 import com.robocar.controller.protocol.V2DriveCommandRateLimiter
+import com.robocar.controller.protocol.V2FrameWritePacer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +78,7 @@ class RobocarViewModel(
     private val transportWriteMutex = Mutex()
     private val v2Codec = RobocarV2ProtocolCodec()
     private val v2DriveRateLimiter = V2DriveCommandRateLimiter()
+    private val v2FrameWritePacer = V2FrameWritePacer()
     private var heartbeatJob: Job? = null
     private var negotiationTimeoutJob: Job? = null
     private var lastV2ResponseAtMs: Long = 0L
@@ -122,6 +124,7 @@ class RobocarViewModel(
         when (event.state) {
             ConnectionState.CONNECTED -> {
                 v2DriveRateLimiter.reset()
+                v2FrameWritePacer.reset()
                 heartbeatJob?.cancel()
                 negotiationTimeoutJob?.cancel()
                 _uiState.update {
@@ -150,7 +153,7 @@ class RobocarViewModel(
                     sendFrame(codec.encode(OutboundIntent.Handshake(codec.protocolVersion)))
                 } else {
                     _uiState.update { it.copy(isProtocolReady = false) }
-                    sendFrame(v2Codec.encode(OutboundIntent.Handshake(v2Codec.protocolVersion)))
+                    sendV2Frame(v2Codec.encode(OutboundIntent.Handshake(v2Codec.protocolVersion)))
                     startV2NegotiationTimeout()
                     appendLog(LogCategory.PROTOCOL, "ROBOCAR v2 HELLO sent", "Waiting for rb2,ready,ROBOCAR-UNO,2.")
                 }
@@ -171,6 +174,7 @@ class RobocarViewModel(
             }
             ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
                 v2DriveRateLimiter.reset()
+                v2FrameWritePacer.reset()
                 motorTestJob?.cancel()
                 heartbeatJob?.cancel()
                 negotiationTimeoutJob?.cancel()
@@ -339,21 +343,18 @@ class RobocarViewModel(
     private fun requestV2Stop(reason: String) {
         viewModelScope.launch {
             runCatching {
-                transportWriteMutex.withLock {
-                    transport.send(v2Codec.encode(OutboundIntent.Stop))
+                writeV2Frame { v2Codec.encode(OutboundIntent.Stop) }
+            }.onSuccess { frame ->
+                if (frame != null) {
+                    recordV2FrameSent()
+                    appendLog(LogCategory.SAFETY, "P6 STOP requested", reason)
                 }
-            }.onSuccess {
-                _uiState.update {
-                    it.copy(diagnostics = it.diagnostics.copy(
-                        framesSent = it.diagnostics.framesSent + 1
-                    ))
-                }
-                appendLog(LogCategory.SAFETY, "P6 STOP requested", reason)
             }.onFailure { err ->
                 appendLog(LogCategory.ERROR, "P6 STOP write failed", err.message)
             }
         }
     }
+
 
     fun selectControlMode(mode: ControlMode) {
         _uiState.update { it.copy(controlMode = mode) }
@@ -451,7 +452,7 @@ class RobocarViewModel(
         latchEmergencyStopState()
         if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
             if (transport.isMock) sendFrame(codec.encode(OutboundIntent.Stop))
-            else sendFrame(v2Codec.encode(OutboundIntent.Stop))
+            else sendV2Frame(v2Codec.encode(OutboundIntent.Stop))
         }
     }
 
@@ -475,19 +476,26 @@ class RobocarViewModel(
             if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
                 val stopPayload = if (transport.isMock) codec.encode(OutboundIntent.Stop) else v2Codec.encode(OutboundIntent.Stop)
                 runCatching {
-                    // Await STOP write before closing the RFCOMM socket.
-                    transportWriteMutex.withLock { transport.send(stopPayload) }
-                }.onSuccess {
-                    _uiState.update {
-                        it.copy(diagnostics = it.diagnostics.copy(
-                            framesSent = it.diagnostics.framesSent + 1
-                        ))
+                    // Keep a quiet gap after the last P6 frame so SoftwareSerial
+                    // can finish any ACK/PONG before STOP is transmitted.
+                    if (transport.isMock) {
+                        transportWriteMutex.withLock { transport.send(stopPayload) }
+                    } else {
+                        writeV2Frame { stopPayload }
                     }
-                    if (!transport.isMock) appendLog(
-                        LogCategory.COMMAND,
-                        "P6 STOP sent",
-                        "STOP before disconnect"
-                    )
+                }.onSuccess { frame ->
+                    if (transport.isMock || frame != null) {
+                        _uiState.update {
+                            it.copy(diagnostics = it.diagnostics.copy(
+                                framesSent = it.diagnostics.framesSent + 1
+                            ))
+                        }
+                        if (!transport.isMock) appendLog(
+                            LogCategory.COMMAND,
+                            "P6 STOP sent",
+                            "STOP before disconnect"
+                        )
+                    }
                 }.onFailure { err ->
                     appendLog(LogCategory.ERROR, "STOP write failed before disconnect", err.message)
                 }
@@ -757,24 +765,75 @@ class RobocarViewModel(
      * serializes Bluetooth writes. This guarantees sequence order matches
      * the actual byte-frame order even when joystick and heartbeat race.
      */
-    private fun sendV2SequencedFrame(intentFactory: (Int) -> OutboundIntent) {
+    private fun sendV2Frame(frame: String) {
         viewModelScope.launch {
             runCatching {
-                transportWriteMutex.withLock {
-                    val frame = v2Codec.encode(intentFactory(nextSeq()))
-                    transport.send(frame)
-                }
-            }.onSuccess {
-                _uiState.update {
-                    it.copy(diagnostics = it.diagnostics.copy(
-                        framesSent = it.diagnostics.framesSent + 1
-                    ))
-                }
+                writeV2Frame { frame }
+            }.onSuccess { sentFrame ->
+                if (sentFrame != null) recordV2FrameSent()
             }.onFailure { err ->
                 appendLog(LogCategory.ERROR, "P6 write failed", err.message)
             }
         }
     }
+
+    private fun sendV2SequencedFrame(intentFactory: (Int) -> OutboundIntent) {
+        viewModelScope.launch {
+            runCatching {
+                writeV2Frame(requireProtocolReady = true) {
+                    v2Codec.encode(intentFactory(nextSeq()))
+                }
+            }.onSuccess { sentFrame ->
+                if (sentFrame != null) recordV2FrameSent()
+            }.onFailure { err ->
+                appendLog(LogCategory.ERROR, "P6 write failed", err.message)
+            }
+        }
+    }
+
+    /**
+     * SoftwareSerial is half-duplex. Keep a quiet interval between every
+     * host frame (CMD, PING, HELLO or STOP), not just non-zero drive updates,
+     * so the UNO can finish its ACK/PONG before the next host bytes arrive.
+     * Sequence allocation and the physical write share the same mutex.
+     */
+    private suspend fun writeV2Frame(
+        requireProtocolReady: Boolean = false,
+        frameFactory: () -> String
+    ): String? = transportWriteMutex.withLock {
+        if (requireProtocolReady &&
+            (_uiState.value.connectionState != ConnectionState.CONNECTED ||
+                !_uiState.value.isProtocolReady)
+        ) {
+            return@withLock null
+        }
+
+        val nowMs = System.nanoTime() / 1_000_000L
+        val waitMs = v2FrameWritePacer.delayBeforeNextWriteMs(nowMs)
+        if (waitMs > 0L) delay(waitMs)
+
+        // Queued drive/heartbeat frames must not leak out after a fault/disconnect.
+        if (requireProtocolReady &&
+            (_uiState.value.connectionState != ConnectionState.CONNECTED ||
+                !_uiState.value.isProtocolReady)
+        ) {
+            return@withLock null
+        }
+
+        val frame = frameFactory()
+        transport.send(frame)
+        v2FrameWritePacer.markSent(System.nanoTime() / 1_000_000L)
+        frame
+    }
+
+    private fun recordV2FrameSent() {
+        _uiState.update {
+            it.copy(diagnostics = it.diagnostics.copy(
+                framesSent = it.diagnostics.framesSent + 1
+            ))
+        }
+    }
+
 
     private fun appendLog(category: LogCategory, summary: String, detail: String? = null) {
         val entry = LogEntry(
