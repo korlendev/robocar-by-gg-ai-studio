@@ -36,6 +36,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ConnectionState
+import com.robocar.controller.bluetooth.ConnectionPolicy
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BorderSlate
 import com.robocar.controller.ui.theme.SafetyCrimson
@@ -150,8 +151,12 @@ fun BluetoothDeviceSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(state.pairedDevices, key = { it.address }) { device ->
-                                val isActive = state.connectionState == ConnectionState.CONNECTED &&
-                                    state.connectedDevice?.address == device.address
+                                val isActive = ConnectionPolicy.isCurrentDevice(
+                                    state = state.connectionState,
+                                    activeAddress = state.connectedDevice?.address,
+                                    candidateAddress = device.address
+                                )
+                                val canConnect = ConnectionPolicy.canStartConnection(state.connectionState)
 
                                 Surface(
                                     shape = RoundedCornerShape(13.dp),
@@ -233,17 +238,21 @@ fun BluetoothDeviceSheet(
                                         } else {
                                             Button(
                                                 onClick = { onConnect(device.address) },
-                                                enabled = state.connectionState != ConnectionState.CONNECTING,
+                                                enabled = canConnect,
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = AccentCyan,
                                                     contentColor = Color(0xFF06080D)
                                                 )
                                             ) {
                                                 Text(
-                                                    if (state.isMockMode) {
-                                                        if (isVi) "Chạy thử" else "Demo"
-                                                    } else {
-                                                        if (isVi) "Kết nối" else "Connect"
+                                                    when {
+                                                        state.connectionState == ConnectionState.CONNECTING ->
+                                                            if (isVi) "Đang kết nối" else "Connecting"
+                                                        state.connectionState == ConnectionState.CONNECTED ->
+                                                            if (isVi) "Ngắt kết nối trước" else "Disconnect first"
+                                                        state.isMockMode -> if (isVi) "Chạy thử" else "Demo"
+                                                        isVi -> "Kết nối"
+                                                        else -> "Connect"
                                                     },
                                                     fontSize = 11.sp
                                                 )
