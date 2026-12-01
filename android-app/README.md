@@ -1,6 +1,7 @@
 # ROBOCAR Controller — P6 Native Android
 
 Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 build.
+Current version: **0.7.0**.
 
 ## Active protocol
 
@@ -8,13 +9,16 @@ Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 b
 - **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until `rb2,ready,ROBOCAR-UNO,2` is received.
 - **Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05, 9600 baud.
 - **Frames:** newline-terminated lowercase `rb2,` ASCII frames with sequence numbers, ACK/PONG responses, STOP, and firmware watchdog reporting.
-- **Command pacing:** live drive input is sampled at 10 Hz; a shared writer enforces a 100 ms minimum quiet interval between every host frame (CMD, PING, STOP and HELLO) because UNO SoftwareSerial cannot transmit and receive at the same time.
+- **Command pacing:** one conflated latest-value writer sends at most one drive frame per 100 ms wire interval; old joystick/pad samples are replaced instead of accumulating. All real frames are validated as one printable-ASCII line and encoded as US-ASCII.
 - **Error handling:** a protocol error or missed heartbeat locks drive input, requests STOP, and leaves the Bluetooth socket open for diagnosis. A physical RFCOMM closure is still reported as a Bluetooth disconnect.
+- **Input queue:** rapid steering/throttle updates are conflated so only the latest pending drive command is written; frames from an old connection generation are discarded.
+- **Buzzer:** the dashboard horn button is enabled only when P6 firmware advertises the optional `buzzer` capability. Firmware has distinct connect/disconnect/emergency/watchdog patterns; the capability is disabled by default until the exact recovered part and driver are verified.
 - **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. No voltage/current/RPM telemetry is fabricated.
 
 ## Firmware
 
 - P6 sketch: `firmware/p6/robocar_p6/robocar_p6.ino`.
+- D11 (Timer2 OC2A) is reserved as a hardware-generated ~2.4 kHz buzzer-driver signal; it uses no periodic tone ISR on the SoftwareSerial receive path. Buzzer capability is disabled by default until the recovered component and external driver are verified. Do not drive the unidentified motherboard buzzer directly from a GPIO.
 - Full wire specification: `docs/P6_PROTOCOL_V2.md`.
 - Legacy RC Man is not supported by this app. The old firmware file is not overwritten by the P6 sketch and should only be retained as an archive/reference.
 
@@ -22,7 +26,8 @@ Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 b
 
 - `domain/` — drive models and differential command mixing.
 - `protocol/RobocarV2ProtocolCodec.kt` — P6 frame encoder/decoder.
-- `protocol/V2DriveCommandRateLimiter.kt` — 10 Hz command pacing and duplicate suppression.
+- `protocol/V2FrameWritePacer.kt` — 100 ms P6 wire quiet interval shared by all outbound frames.
+- `protocol/V2FrameValidator.kt` — outbound one-line printable-ASCII guard.
 - `bluetooth/AndroidClassicBluetoothTransport.kt` — native RFCOMM/SPP transport.
 - `bluetooth/MockBluetoothTransport.kt` — isolated demo/test transport.
 - `ui/viewmodel/` — connection lifecycle, P6 handshake, sequence allocation, ACK/PONG health monitoring, and STOP handling.
