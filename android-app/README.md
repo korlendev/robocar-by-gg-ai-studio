@@ -1,7 +1,7 @@
 # ROBOCAR Controller — P6 Native Android
 
 Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 build.
-Current version: **0.7.0**.
+Current version: **0.7.1**.
 
 ## Active protocol
 
