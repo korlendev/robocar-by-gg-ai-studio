@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.robocar.controller.bluetooth.BluetoothTransport
+import com.robocar.controller.bluetooth.ConnectionPolicy
 import com.robocar.controller.bluetooth.TransportEvent
 import com.robocar.controller.domain.drive.DriveMixer
 import com.robocar.controller.domain.model.AppLanguage
@@ -23,6 +24,7 @@ import com.robocar.controller.protocol.RobocarV2ProtocolCodec
 import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -30,6 +32,7 @@ import com.robocar.controller.protocol.V2FrameWritePacer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +88,9 @@ class RobocarViewModel(
 
     private var sequence = 0
     private var motorTestJob: Job? = null
+    private var connectJob: Job? = null
+    private var disconnectJob: Job? = null
+    private var pendingShutdownAck: CompletableDeferred<Unit>? = null
     private var lastLoggedCommand = DifferentialCommand(0, 0)
     private val transportWriteMutex = Mutex()
     private val v2Codec = RobocarV2ProtocolCodec()
@@ -283,7 +289,11 @@ class RobocarViewModel(
                     _uiState.update {
                         it.copy(diagnostics = it.diagnostics.copy(lastAckAtMs = lastV2ResponseAtMs))
                     }
-                    if (message.seq != 0) appendLog(LogCategory.PROTOCOL, "P6 command acknowledged", "Sequence ${message.seq}")
+                    if (message.seq == 0) {
+                        pendingShutdownAck?.complete(Unit)
+                    } else {
+                        appendLog(LogCategory.PROTOCOL, "P6 command acknowledged", "Sequence ${message.seq}")
+                    }
                 }
                 is InboundMessage.Pong -> {
                     lastV2ResponseAtMs = System.currentTimeMillis()
@@ -425,6 +435,20 @@ class RobocarViewModel(
 
     private fun dispatchDrive(vector: DriveVector, direction: DpadDirection) {
         val current = _uiState.value
+        // Real hardware accepts input only after the current P6 session is READY.
+        // Never retain touch state while disconnected or negotiating.
+        if (!transport.isMock &&
+            (current.connectionState != ConnectionState.CONNECTED || !current.isProtocolReady)
+        ) {
+            _uiState.update {
+                it.copy(
+                    activeDirection = DpadDirection.IDLE,
+                    driveVector = DriveVector(0f, 0f),
+                    command = DifferentialCommand(0, 0)
+                )
+            }
+            return
+        }
         if (current.isEmergencyStopped && (vector.x != 0f || vector.y != 0f)) {
             _uiState.update {
                 it.copy(
@@ -558,9 +582,14 @@ class RobocarViewModel(
             } catch (err: Exception) {
                 appendLog(LogCategory.ERROR, "Horn command failed", err.message)
             } finally {
-                if (hornStarted) withContext(NonCancellable) {
+                if (hornStarted && !_uiState.value.isEmergencyStopped &&
+                    _uiState.value.connectionState == ConnectionState.CONNECTED
+                ) withContext(NonCancellable) {
                     runCatching {
-                        writeV2Frame(expectedGeneration = generation) {
+                        writeV2Frame(
+                            requireProtocolReady = true,
+                            expectedGeneration = generation
+                        ) {
                             v2Codec.encode(OutboundIntent.Horn(false))
                         }
                     }.onSuccess { sent -> if (sent != null) recordV2FrameSent() }
@@ -571,23 +600,72 @@ class RobocarViewModel(
     }
 
     fun connect(deviceAddress: String) {
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(settings = it.settings.copy(selectedDeviceAddress = deviceAddress))
+        val current = _uiState.value
+        if (connectJob?.isActive == true ||
+            !ConnectionPolicy.canStartConnection(current.connectionState)
+        ) {
+            val detail = when (current.connectionState) {
+                ConnectionState.CONNECTED ->
+                    "Disconnect the current HC-05 before selecting another device."
+                ConnectionState.CONNECTING ->
+                    "A Bluetooth connection attempt is already in progress."
+                else -> "A Bluetooth connection transition is already in progress."
             }
-            runCatching { transport.connect(deviceAddress) }
-                .onFailure { err ->
-                    appendLog(LogCategory.ERROR, "Connection failed", err.message)
+            appendLog(LogCategory.LINK, "Connection request ignored", detail)
+            return
+        }
+
+        val target = current.pairedDevices.firstOrNull { it.address == deviceAddress }
+            ?: BluetoothDeviceInfo(id = deviceAddress, name = deviceAddress, address = deviceAddress)
+
+        // Update synchronously before launching I/O: a second tap is rejected
+        // immediately and cannot create a competing RFCOMM connection.
+        _uiState.update {
+            it.copy(
+                settings = it.settings.copy(selectedDeviceAddress = deviceAddress),
+                connectionState = ConnectionState.CONNECTING,
+                connectedDevice = target,
+                activeDirection = DpadDirection.IDLE,
+                driveVector = DriveVector(0f, 0f),
+                command = DifferentialCommand(0, 0),
+                isProtocolReady = false,
+                isBuzzerSupported = false,
+                supportsGracefulDisconnect = false,
+                isEmergencyStopped = true,
+                diagnostics = it.diagnostics.copy(watchdogState = "CONNECTING")
+            )
+        }
+
+        connectJob = viewModelScope.launch {
+            try {
+                transport.connect(deviceAddress)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { state ->
+                    if (state.connectionState == ConnectionState.CONNECTING) {
+                        state.copy(
+                            connectionState = ConnectionState.ERROR,
+                            connectedDevice = null,
+                            isProtocolReady = false,
+                            isEmergencyStopped = true,
+                            diagnostics = state.diagnostics.copy(watchdogState = "CONNECT FAILED")
+                        )
+                    } else state
                 }
+                appendLog(LogCategory.ERROR, "Connection failed", error.message)
+            }
         }
     }
 
     fun disconnect() {
-        viewModelScope.launch {
+        if (disconnectJob?.isActive == true) return
+        disconnectJob = viewModelScope.launch {
             heartbeatJob?.cancel()
             negotiationTimeoutJob?.cancel()
             latchEmergencyStopState()
             val generation = connectionGeneration
+
             if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
                 val stopPayload = if (transport.isMock) {
                     codec.encode(OutboundIntent.Stop)
@@ -596,31 +674,51 @@ class RobocarViewModel(
                 } else {
                     v2Codec.encode(OutboundIntent.Stop)
                 }
-                runCatching {
-                    // Keep a quiet gap after the last P6 frame so SoftwareSerial
-                    // can finish any ACK/PONG before STOP is transmitted.
-                    if (transport.isMock) {
+
+                val shutdownAck = if (transport.isMock) null else CompletableDeferred<Unit>().also {
+                    pendingShutdownAck = it
+                }
+                try {
+                    val sentFrame = if (transport.isMock) {
                         transportWriteMutex.withLock { transport.send(stopPayload) }
+                        stopPayload
                     } else {
                         writeV2Frame(expectedGeneration = generation) { stopPayload }
                     }
-                }.onSuccess { frame ->
-                    if (transport.isMock || frame != null) {
+
+                    if (sentFrame != null) {
                         _uiState.update {
                             it.copy(diagnostics = it.diagnostics.copy(
                                 framesSent = it.diagnostics.framesSent + 1
                             ))
                         }
-                        if (!transport.isMock) appendLog(
-                            LogCategory.COMMAND,
-                            "P6 shutdown frame sent",
-                            "Graceful bye or STOP before Bluetooth disconnect"
-                        )
+                        if (!transport.isMock) {
+                            appendLog(
+                                LogCategory.COMMAND,
+                                "P6 shutdown frame sent",
+                                "Waiting briefly for firmware ACK before closing RFCOMM."
+                            )
+                            val acknowledged = withTimeoutOrNull(220L) {
+                                shutdownAck?.await()
+                                true
+                            } ?: false
+                            appendLog(
+                                if (acknowledged) LogCategory.PROTOCOL else LogCategory.SAFETY,
+                                if (acknowledged) "P6 shutdown acknowledged" else "P6 shutdown ACK timeout",
+                                if (acknowledged) "Firmware returned ACK,0 before RFCOMM closed."
+                                else "No ACK,0 within 220 ms; closing Bluetooth. The firmware watchdog remains the fallback."
+                            )
+                        }
                     }
-                }.onFailure { err ->
-                    appendLog(LogCategory.ERROR, "STOP write failed before disconnect", err.message)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    appendLog(LogCategory.ERROR, "STOP write failed before disconnect", error.message)
+                } finally {
+                    if (pendingShutdownAck === shutdownAck) pendingShutdownAck = null
                 }
             }
+
             transport.disconnect(
                 if (transport.isMock) "Mock simulation stopped by operator" else "Disconnected by operator"
             )
