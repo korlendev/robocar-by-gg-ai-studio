@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import com.robocar.controller.domain.model.BluetoothDeviceInfo
 import com.robocar.controller.domain.model.ConnectionState
 import com.robocar.controller.protocol.V2FrameValidator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +27,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.IOException
@@ -35,7 +38,8 @@ import java.util.UUID
 
 /**
  * Native Android Bluetooth Classic RFCOMM/SPP transport for HC-05 modules.
- * All blocking socket operations execute strictly on Dispatchers.IO.
+ * Socket lifecycle operations and frame writes are serialized so rapid taps,
+ * reconnects and reader shutdown cannot race over the active socket.
  */
 class AndroidClassicBluetoothTransport(
     private val context: Context
@@ -55,6 +59,7 @@ class AndroidClassicBluetoothTransport(
         get() = bluetoothManager?.adapter
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val socketOperationMutex = Mutex()
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -106,64 +111,72 @@ class AndroidClassicBluetoothTransport(
 
     @SuppressLint("MissingPermission")
     override suspend fun connect(deviceAddress: String) = withContext(Dispatchers.IO) {
-        if (!hasConnectPermission()) {
-            val message = "BLUETOOTH_CONNECT permission is required."
-            _events.emit(TransportEvent.Error(message))
-            throw SecurityException(message)
-        }
-        val btAdapter = adapter ?: throw IllegalStateException("Bluetooth not supported")
-        if (!btAdapter.isEnabled) {
-            throw IllegalStateException("Bluetooth adapter is turned off")
-        }
+        socketOperationMutex.withLock {
+            cleanupSocketLocked()
+            var attemptDevice: BluetoothDeviceInfo? = null
+            var attemptSocket: BluetoothSocket? = null
 
-        cleanupSocket()
+            try {
+                if (!hasConnectPermission()) {
+                    throw SecurityException("BLUETOOTH_CONNECT permission is required.")
+                }
+                val btAdapter = adapter ?: throw IllegalStateException("Bluetooth not supported")
+                if (!btAdapter.isEnabled) {
+                    throw IllegalStateException("Bluetooth adapter is turned off")
+                }
 
-        val remoteDevice = btAdapter.getRemoteDevice(deviceAddress)
-        val info = BluetoothDeviceInfo(
-            id = remoteDevice.address,
-            name = remoteDevice.name ?: remoteDevice.address,
-            address = remoteDevice.address
-        )
-
-        _connectionState.value = ConnectionState.CONNECTING
-        _connectedDevice.value = info
-        _events.emit(
-            TransportEvent.StateChanged(
-                ConnectionState.CONNECTING,
-                info,
-                "Connecting RFCOMM SPP socket..."
-            )
-        )
-
-        try {
-            // Paired-device SPP only; this app does not initiate discovery scans.
-            val rfcommSocket = remoteDevice.createRfcommSocketToServiceRecord(SPP_UUID)
-            rfcommSocket.connect()
-
-            socket = rfcommSocket
-            outputStream = rfcommSocket.outputStream
-
-            _connectionState.value = ConnectionState.CONNECTED
-            _connectedDevice.value = info
-            _events.emit(
-                TransportEvent.StateChanged(
-                    ConnectionState.CONNECTED,
-                    info,
-                    "RFCOMM SPP connected (${info.address})"
+                val remoteDevice = btAdapter.getRemoteDevice(deviceAddress)
+                val info = BluetoothDeviceInfo(
+                    id = remoteDevice.address,
+                    name = remoteDevice.name ?: remoteDevice.address,
+                    address = remoteDevice.address
                 )
-            )
+                attemptDevice = info
 
-            startReaderLoop(rfcommSocket, info)
-        } catch (e: IOException) {
-            cleanupSocket()
-            _connectionState.value = ConnectionState.ERROR
-            _connectedDevice.value = null
-            val message = e.message ?: "RFCOMM connect failed"
-            _events.emit(TransportEvent.Error(message))
-            _events.emit(
-                TransportEvent.StateChanged(ConnectionState.DISCONNECTED, info, message)
-            )
-            throw e
+                _connectionState.value = ConnectionState.CONNECTING
+                _connectedDevice.value = info
+                _events.emit(
+                    TransportEvent.StateChanged(
+                        ConnectionState.CONNECTING,
+                        info,
+                        "Connecting RFCOMM SPP socket..."
+                    )
+                )
+
+                // Publish the candidate before blocking connect so cleanup always owns it.
+                val rfcommSocket = remoteDevice.createRfcommSocketToServiceRecord(SPP_UUID)
+                attemptSocket = rfcommSocket
+                socket = rfcommSocket
+                rfcommSocket.connect()
+
+                outputStream = rfcommSocket.outputStream
+                _connectionState.value = ConnectionState.CONNECTED
+                _connectedDevice.value = info
+                _events.emit(
+                    TransportEvent.StateChanged(
+                        ConnectionState.CONNECTED,
+                        info,
+                        "RFCOMM SPP connected (${info.address})"
+                    )
+                )
+
+                startReaderLoop(rfcommSocket, info)
+            } catch (cancelled: CancellationException) {
+                if (attemptSocket != null) cleanupSocketLocked(attemptSocket)
+                else cleanupSocketLocked()
+                _connectionState.value = ConnectionState.DISCONNECTED
+                _connectedDevice.value = null
+                throw cancelled
+            } catch (error: Exception) {
+                if (attemptSocket != null) cleanupSocketLocked(attemptSocket)
+                else cleanupSocketLocked()
+                _connectionState.value = ConnectionState.ERROR
+                _connectedDevice.value = null
+                val message = error.message ?: "RFCOMM connect failed"
+                _events.emit(TransportEvent.Error(message))
+                _events.emit(TransportEvent.StateChanged(ConnectionState.ERROR, attemptDevice, message))
+                throw error
+            }
         }
     }
 
@@ -171,7 +184,9 @@ class AndroidClassicBluetoothTransport(
         readerJob?.cancel()
         readerJob = scope.launch {
             try {
-                val reader = BufferedReader(InputStreamReader(activeSocket.inputStream))
+                val reader = BufferedReader(
+                    InputStreamReader(activeSocket.inputStream, Charsets.US_ASCII)
+                )
                 while (isActive && activeSocket.isConnected) {
                     val line = reader.readLine() ?: break
                     _events.emit(TransportEvent.LineReceived("$line\n"))
@@ -183,63 +198,88 @@ class AndroidClassicBluetoothTransport(
                     )
                 }
             } finally {
-                // Prevent an old reader from closing a newer socket after a rapid reconnect.
-                if (socket === activeSocket &&
-                    _connectionState.value == ConnectionState.CONNECTED
-                ) {
-                    cleanupSocket(expectedSocket = activeSocket)
-                    _connectionState.value = ConnectionState.DISCONNECTED
-                    _connectedDevice.value = null
-                    _events.emit(
-                        TransportEvent.StateChanged(
-                            ConnectionState.DISCONNECTED,
-                            info,
-                            "RFCOMM link closed"
-                        )
-                    )
+                // A reader may clean up only the socket it opened. It must not
+                // cancel itself while publishing the disconnect event.
+                if (isActive) {
+                    socketOperationMutex.withLock {
+                        if (socket === activeSocket &&
+                            _connectionState.value == ConnectionState.CONNECTED
+                        ) {
+                            cleanupSocketLocked(expectedSocket = activeSocket, cancelReader = false)
+                            _connectionState.value = ConnectionState.DISCONNECTED
+                            _connectedDevice.value = null
+                            _events.emit(
+                                TransportEvent.StateChanged(
+                                    ConnectionState.DISCONNECTED,
+                                    info,
+                                    "RFCOMM link closed"
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
     override suspend fun disconnect(reason: String) = withContext(Dispatchers.IO) {
-        val previous = _connectedDevice.value
-        cleanupSocket()
-        _connectionState.value = ConnectionState.DISCONNECTED
-        _connectedDevice.value = null
-        _events.emit(
-            TransportEvent.StateChanged(ConnectionState.DISCONNECTED, previous, reason)
-        )
+        socketOperationMutex.withLock {
+            val previous = _connectedDevice.value
+            cleanupSocketLocked()
+            _connectionState.value = ConnectionState.DISCONNECTED
+            _connectedDevice.value = null
+            _events.emit(
+                TransportEvent.StateChanged(ConnectionState.DISCONNECTED, previous, reason)
+            )
+        }
     }
 
     override suspend fun send(frame: String) = withContext(Dispatchers.IO) {
         require(V2FrameValidator.isValid(frame)) {
             "Rejected outbound frame: expected one printable-ASCII line ending in LF"
         }
-        val stream = outputStream
-            ?: throw IllegalStateException("Cannot write: RFCOMM socket is not connected")
-        try {
-            // P6 is ASCII-only; never pass a UTF-8 multi-byte character to SoftwareSerial.
-            stream.write(frame.toByteArray(Charsets.US_ASCII))
-            stream.flush()
-        } catch (e: IOException) {
-            _events.emit(TransportEvent.Error(e.message ?: "RFCOMM write failed"))
+
+        val writeFailure: IOException? = socketOperationMutex.withLock {
+            val activeSocket = socket
+            val stream = outputStream
+            if (activeSocket == null || !activeSocket.isConnected || stream == null) {
+                throw IllegalStateException("Cannot write: RFCOMM socket is not connected")
+            }
+            try {
+                // P6 is ASCII-only; never pass a UTF-8 multi-byte character to SoftwareSerial.
+                stream.write(frame.toByteArray(Charsets.US_ASCII))
+                stream.flush()
+                null
+            } catch (error: IOException) {
+                error
+            }
+        }
+
+        if (writeFailure != null) {
+            _events.emit(TransportEvent.Error(writeFailure.message ?: "RFCOMM write failed"))
             disconnect("Write failure")
-            throw e
+            throw writeFailure
         }
     }
 
-    private fun cleanupSocket(expectedSocket: BluetoothSocket? = null) {
+    /** Must be called while socketOperationMutex is held, except during final close(). */
+    private fun cleanupSocketLocked(
+        expectedSocket: BluetoothSocket? = null,
+        cancelReader: Boolean = true
+    ) {
         val active = socket
         if (expectedSocket != null && active !== expectedSocket) return
 
-        readerJob?.cancel()
+        val activeReader = readerJob
         readerJob = null
+        if (cancelReader) activeReader?.cancel()
+
         try {
             outputStream?.close()
         } catch (_: IOException) {
         }
         outputStream = null
+
         try {
             active?.close()
         } catch (_: IOException) {
@@ -248,7 +288,9 @@ class AndroidClassicBluetoothTransport(
     }
 
     override fun close() {
-        cleanupSocket()
+        // ViewModel finalization is synchronous; normal operations have already
+        // been stopped by lifecycle callbacks and the reader scope is cancelled.
+        cleanupSocketLocked()
         scope.cancel()
     }
 }
