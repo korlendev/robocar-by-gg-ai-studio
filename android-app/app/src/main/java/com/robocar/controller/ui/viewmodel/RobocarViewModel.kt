@@ -669,6 +669,21 @@ class RobocarViewModel(
         }
     }
 
+    private fun startLatestDriveWriter() {
+        driveWriterJob = viewModelScope.launch {
+            for (pending in latestDriveCommands) {
+                if (pending.connectionGeneration != connectionGeneration ||
+                    pending.driveGeneration != driveGeneration
+                ) continue
+                val state = _uiState.value
+                if (state.connectionState != ConnectionState.CONNECTED || !state.isProtocolReady) continue
+                runCatching { writeLatestDriveCommand(pending) }
+                    .onSuccess { frame -> if (frame != null) recordV2FrameSent() }
+                    .onFailure { err -> appendLog(LogCategory.ERROR, "P6 drive write failed", err.message) }
+            }
+        }
+    }
+
     private fun canAdjustLiveSpeed(): Boolean = true
 
     fun runMotorGroupTest(group: String) {
@@ -864,9 +879,10 @@ class RobocarViewModel(
      * the actual byte-frame order even when joystick and heartbeat race.
      */
     private fun sendV2Frame(frame: String) {
+        val generation = connectionGeneration
         viewModelScope.launch {
             runCatching {
-                writeV2Frame { frame }
+                writeV2Frame(expectedGeneration = generation) { frame }
             }.onSuccess { sentFrame ->
                 if (sentFrame != null) recordV2FrameSent()
             }.onFailure { err ->
@@ -876,9 +892,10 @@ class RobocarViewModel(
     }
 
     private fun sendV2SequencedFrame(intentFactory: (Int) -> OutboundIntent) {
+        val generation = connectionGeneration
         viewModelScope.launch {
             runCatching {
-                writeV2Frame(requireProtocolReady = true) {
+                writeV2Frame(requireProtocolReady = true, expectedGeneration = generation) {
                     v2Codec.encode(intentFactory(nextSeq()))
                 }
             }.onSuccess { sentFrame ->
@@ -897,8 +914,13 @@ class RobocarViewModel(
      */
     private suspend fun writeV2Frame(
         requireProtocolReady: Boolean = false,
+        expectedGeneration: Long? = null,
+        expectedDriveGeneration: Long? = null,
         frameFactory: () -> String
     ): String? = transportWriteMutex.withLock {
+        if (expectedGeneration != null && (expectedGeneration != connectionGeneration ||
+                _uiState.value.connectionState != ConnectionState.CONNECTED)) return@withLock null
+        if (expectedDriveGeneration != null && expectedDriveGeneration != driveGeneration) return@withLock null
         if (requireProtocolReady &&
             (_uiState.value.connectionState != ConnectionState.CONNECTED ||
                 !_uiState.value.isProtocolReady)
@@ -910,7 +932,10 @@ class RobocarViewModel(
         val waitMs = v2FrameWritePacer.delayBeforeNextWriteMs(nowMs)
         if (waitMs > 0L) delay(waitMs)
 
-        // Queued drive/heartbeat frames must not leak out after a fault/disconnect.
+        // Recheck after pacing so an old session cannot leak a queued frame.
+        if (expectedGeneration != null && (expectedGeneration != connectionGeneration ||
+                _uiState.value.connectionState != ConnectionState.CONNECTED)) return@withLock null
+        if (expectedDriveGeneration != null && expectedDriveGeneration != driveGeneration) return@withLock null
         if (requireProtocolReady &&
             (_uiState.value.connectionState != ConnectionState.CONNECTED ||
                 !_uiState.value.isProtocolReady)
@@ -923,6 +948,25 @@ class RobocarViewModel(
         v2FrameWritePacer.markSent(System.nanoTime() / 1_000_000L)
         frame
     }
+
+    private suspend fun writeLatestDriveCommand(initial: PendingDriveCommand): String? =
+        transportWriteMutex.withLock {
+            var pending = initial
+            fun isCurrent(item: PendingDriveCommand): Boolean =
+                item.connectionGeneration == connectionGeneration &&
+                    item.driveGeneration == driveGeneration &&
+                    _uiState.value.connectionState == ConnectionState.CONNECTED &&
+                    _uiState.value.isProtocolReady
+            if (!isCurrent(pending)) return@withLock null
+            val waitMs = v2FrameWritePacer.delayBeforeNextWriteMs(System.nanoTime() / 1_000_000L)
+            if (waitMs > 0L) delay(waitMs)
+            latestDriveCommands.tryReceive().getOrNull()?.let { pending = it }
+            if (!isCurrent(pending)) return@withLock null
+            val frame = v2Codec.encode(OutboundIntent.Drive(nextSeq(), pending.command))
+            transport.send(frame)
+            v2FrameWritePacer.markSent(System.nanoTime() / 1_000_000L)
+            frame
+        }
 
     private fun recordV2FrameSent() {
         _uiState.update {
@@ -949,6 +993,9 @@ class RobocarViewModel(
     override fun onCleared() {
         heartbeatJob?.cancel()
         negotiationTimeoutJob?.cancel()
+        hornPulseJob?.cancel()
+        driveWriterJob?.cancel()
+        latestDriveCommands.close()
         transport.close()
         super.onCleared()
     }
