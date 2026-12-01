@@ -24,8 +24,9 @@ alphabet.
 | Direction | Frame | Meaning |
 |---|---|---|
 | Host → MCU | `rb2,hello,2` | Negotiate protocol version 2 |
-| MCU → Host | `rb2,ready,ROBOCAR-UNO,2` | Firmware accepted session without optional features |
-| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer` | Firmware accepted session and advertises optional buzzer support |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2` | Firmware accepted session without optional commands |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye` | Firmware supports graceful disarm on app disconnect |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer+bye` | Firmware supports buzzer and graceful disconnect |
 | Host → MCU | `rb2,cmd,seq,left,right` | Signed channel requests, each -255…255 |
 | MCU → Host | `rb2,ack,seq` | Command sequence accepted |
 | Host → MCU | `rb2,ping,seq` | Keepalive |
@@ -81,7 +82,9 @@ by the firmware watchdog because the app can no longer send a disconnect frame.
 The optional output is reserved as D11 (ATmega328P OC2A / Timer2 hardware
 compare output). Timer2 generates the nominal ~2.4 kHz waveform without a
 periodic `tone()` interrupt, avoiding additional timer-interrupt work on the
-SoftwareSerial receive path.
+SoftwareSerial receive path. The firmware advertises `bye` independently of
+whether the buzzer is enabled so the app can disarm cleanly even before the
+recovered sounder is identified.
 
 **The buzzer capability is disabled by default** with
 `ROBOCAR_BUZZER_DRIVER_ENABLED 0`. The firmware therefore sends the ordinary
