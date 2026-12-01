@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.robocar.controller.domain.model.BluetoothDeviceInfo
 import com.robocar.controller.domain.model.ConnectionState
+import com.robocar.controller.protocol.V2FrameValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -212,10 +213,14 @@ class AndroidClassicBluetoothTransport(
     }
 
     override suspend fun send(frame: String) = withContext(Dispatchers.IO) {
+        require(V2FrameValidator.isValid(frame)) {
+            "Rejected outbound frame: expected one printable-ASCII line ending in LF"
+        }
         val stream = outputStream
             ?: throw IllegalStateException("Cannot write: RFCOMM socket is not connected")
         try {
-            stream.write(frame.toByteArray(Charsets.UTF_8))
+            // P6 is ASCII-only; never pass a UTF-8 multi-byte character to SoftwareSerial.
+            stream.write(frame.toByteArray(Charsets.US_ASCII))
             stream.flush()
         } catch (e: IOException) {
             _events.emit(TransportEvent.Error(e.message ?: "RFCOMM write failed"))
