@@ -6,11 +6,18 @@ sealed interface OutboundIntent {
     data class Handshake(val protocolVersion: Int) : OutboundIntent
     data class Drive(val seq: Int, val command: DifferentialCommand) : OutboundIntent
     data class Ping(val seq: Int) : OutboundIntent
+    data class Horn(val enabled: Boolean) : OutboundIntent
     data object Stop : OutboundIntent
+    data object AlertStop : OutboundIntent
+    data object Disconnect : OutboundIntent
 }
 
 sealed interface InboundMessage {
-    data class Ready(val deviceRole: String, val protocolVersion: Int) : InboundMessage
+    data class Ready(
+        val deviceRole: String,
+        val protocolVersion: Int,
+        val capabilities: Set<String> = emptySet()
+    ) : InboundMessage
     data class Ack(val seq: Int) : InboundMessage
     data class Pong(val seq: Int) : InboundMessage
     data class Status(
@@ -42,7 +49,10 @@ class SharedDraftProtocolCodec : ProtocolCodec {
     override fun encode(intent: OutboundIntent): String = when (intent) {
         is OutboundIntent.Handshake -> "HELLO,${intent.protocolVersion}\n"
         is OutboundIntent.Stop -> "STOP\n"
+        is OutboundIntent.AlertStop -> "STOP,ALERT\n"
         is OutboundIntent.Ping -> "PING,${intent.seq.coerceAtLeast(1)}\n"
+        is OutboundIntent.Horn -> "HORN,${if (intent.enabled) "ON" else "OFF"}\n"
+        is OutboundIntent.Disconnect -> "DISCONNECT\n"
         is OutboundIntent.Drive -> {
             val left = intent.command.left.coerceIn(-255, 255)
             val right = intent.command.right.coerceIn(-255, 255)
