@@ -54,7 +54,8 @@ data class RobocarUiState(
     val isEmergencyStopped: Boolean = false,
     val activeMotorTest: String? = null,
     val isProtocolReady: Boolean = false,
-    val isBuzzerSupported: Boolean = false
+    val isBuzzerSupported: Boolean = false,
+    val supportsGracefulDisconnect: Boolean = false
 ) {
     val isRobocarV2Mode: Boolean
         get() = !isMockMode
@@ -152,6 +153,7 @@ class RobocarViewModel(
                         isEmergencyStopped = false,
                         isProtocolReady = transport.isMock,
                         isBuzzerSupported = transport.isMock,
+                        supportsGracefulDisconnect = transport.isMock,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = if (transport.isMock) "SIMULATED" else "NEGOTIATING",
                             firmwareLabel = if (transport.isMock) "Simulated Demo Target" else "ROBOCAR v2 · negotiating"
@@ -186,6 +188,7 @@ class RobocarViewModel(
                     it.copy(
                         isProtocolReady = false,
                         isBuzzerSupported = false,
+                        supportsGracefulDisconnect = false,
                         connectionState = ConnectionState.CONNECTING,
                         connectedDevice = event.device
                     )
@@ -215,6 +218,7 @@ class RobocarViewModel(
                         activeMotorTest = null,
                         isProtocolReady = false,
                         isBuzzerSupported = false,
+                        supportsGracefulDisconnect = false,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = "STANDBY",
                             firmwareLabel = if (transport.isMock) "Mock Standby" else "ROBOCAR v2 offline"
@@ -244,6 +248,7 @@ class RobocarViewModel(
                         _uiState.update {
                             it.copy(
                                 isProtocolReady = false,
+                                isEmergencyStopped = true,
                                 diagnostics = it.diagnostics.copy(
                                     watchdogState = "INCOMPATIBLE",
                                     firmwareLabel = "ROBOCAR v2 · incompatible"
@@ -261,6 +266,7 @@ class RobocarViewModel(
                             it.copy(
                                 isProtocolReady = true,
                                 isBuzzerSupported = message.capabilities.contains("buzzer"),
+                                supportsGracefulDisconnect = message.capabilities.contains("bye"),
                                 diagnostics = it.diagnostics.copy(
                                     firmwareLabel = "${message.deviceRole} · Proto v2",
                                     watchdogState = "ARMED",
@@ -290,6 +296,7 @@ class RobocarViewModel(
                     _uiState.update {
                         it.copy(
                             isProtocolReady = message.watchdogOk,
+                            isEmergencyStopped = !message.watchdogOk || it.isEmergencyStopped,
                             diagnostics = it.diagnostics.copy(
                                 firmwareLabel = message.firmwareVersion,
                                 watchdogState = if (message.watchdogOk) "ARMED" else "TRIPPED",
@@ -313,6 +320,7 @@ class RobocarViewModel(
                     _uiState.update {
                         it.copy(
                             isProtocolReady = false,
+                            isEmergencyStopped = true,
                             diagnostics = it.diagnostics.copy(
                                 protocolErrors = it.diagnostics.protocolErrors + 1,
                                 watchdogState = "PROTOCOL FAULT",
@@ -417,6 +425,16 @@ class RobocarViewModel(
 
     private fun dispatchDrive(vector: DriveVector, direction: DpadDirection) {
         val current = _uiState.value
+        if (current.isEmergencyStopped && (vector.x != 0f || vector.y != 0f)) {
+            _uiState.update {
+                it.copy(
+                    activeDirection = DpadDirection.IDLE,
+                    driveVector = DriveVector(0f, 0f),
+                    command = DifferentialCommand(0, 0)
+                )
+            }
+            return
+        }
         val cmd = DriveMixer.mix(
             rawVector = vector,
             speedPercent = current.settings.speedPercent,
@@ -487,6 +505,14 @@ class RobocarViewModel(
     }
 
     fun triggerEmergencyStop() {
+        val current = _uiState.value
+        if (current.isEmergencyStopped) {
+            if (current.connectionState == ConnectionState.CONNECTED && current.isProtocolReady) {
+                _uiState.update { it.copy(isEmergencyStopped = false) }
+                appendLog(LogCategory.SAFETY, "Emergency STOP released", "Drive controls explicitly re-enabled by the operator.")
+            }
+            return
+        }
         latchEmergencyStopState()
         if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
             if (transport.isMock) sendFrame(codec.encode(OutboundIntent.AlertStop))
@@ -565,7 +591,7 @@ class RobocarViewModel(
             if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
                 val stopPayload = if (transport.isMock) {
                     codec.encode(OutboundIntent.Stop)
-                } else if (_uiState.value.isBuzzerSupported && _uiState.value.isProtocolReady) {
+                } else if (_uiState.value.supportsGracefulDisconnect && _uiState.value.isProtocolReady) {
                     v2Codec.encode(OutboundIntent.Disconnect)
                 } else {
                     v2Codec.encode(OutboundIntent.Stop)
@@ -587,8 +613,8 @@ class RobocarViewModel(
                         }
                         if (!transport.isMock) appendLog(
                             LogCategory.COMMAND,
-                            "P6 STOP sent",
-                            "STOP before disconnect"
+                            "P6 shutdown frame sent",
+                            "Graceful bye or STOP before Bluetooth disconnect"
                         )
                     }
                 }.onFailure { err ->
@@ -646,7 +672,7 @@ class RobocarViewModel(
                     !_uiState.value.isProtocolReady
                 ) break
                 if (System.currentTimeMillis() - lastV2ResponseAtMs > 1700L) {
-                    _uiState.update { it.copy(isProtocolReady = false) }
+                    _uiState.update { it.copy(isProtocolReady = false, isEmergencyStopped = true) }
                     driveGeneration += 1L
                     latestDriveCommands.tryReceive().getOrNull()
                     hornPulseJob?.cancel()
