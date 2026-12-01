@@ -227,10 +227,12 @@ fun BluetoothDeviceSheet(
                                                 )
                                             ) {
                                                 Text(
-                                                    if (state.isMockMode) {
-                                                        if (isVi) "Dừng" else "Stop"
-                                                    } else {
-                                                        if (isVi) "Ngắt" else "Disconnect"
+                                                    when {
+                                                        state.connectionState == ConnectionState.CONNECTING ->
+                                                            if (isVi) "Hủy kết nối" else "Cancel"
+                                                        state.isMockMode -> if (isVi) "Dừng" else "Stop"
+                                                        isVi -> "Ngắt"
+                                                        else -> "Disconnect"
                                                     },
                                                     fontSize = 11.sp
                                                 )

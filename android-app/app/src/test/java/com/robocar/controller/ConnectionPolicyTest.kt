@@ -16,6 +16,25 @@ class ConnectionPolicyTest {
     }
 
     @Test
+    fun connectingDeviceCanBeCancelledButOtherDevicesCannotBeSelected() {
+        assertFalse(ConnectionPolicy.canStartConnection(ConnectionState.CONNECTING))
+        assertTrue(
+            ConnectionPolicy.isCurrentDevice(
+                ConnectionState.CONNECTING,
+                "00:11:22:33:44:55",
+                "00:11:22:33:44:55"
+            )
+        )
+        assertFalse(
+            ConnectionPolicy.isCurrentDevice(
+                ConnectionState.CONNECTING,
+                "00:11:22:33:44:55",
+                "AA:BB:CC:DD:EE:FF"
+            )
+        )
+    }
+
+    @Test
     fun onlyTheCurrentlyConnectedDeviceGetsDisconnectAction() {
         assertTrue(
             ConnectionPolicy.isCurrentDevice(

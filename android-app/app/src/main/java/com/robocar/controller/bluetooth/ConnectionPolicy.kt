@@ -15,5 +15,6 @@ object ConnectionPolicy {
         activeAddress: String?,
         candidateAddress: String
     ): Boolean =
-        state == ConnectionState.CONNECTED && activeAddress == candidateAddress
+        (state == ConnectionState.CONNECTED || state == ConnectionState.CONNECTING) &&
+            activeAddress == candidateAddress
 }
