@@ -182,9 +182,9 @@ void applyDrive(int16_t left, int16_t right) {
 
 void sendReady() {
 #if ROBOCAR_BUZZER_DRIVER_ENABLED
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer"));
+  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer+bye"));
 #else
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2"));
+  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,bye"));
 #endif
 }
 
