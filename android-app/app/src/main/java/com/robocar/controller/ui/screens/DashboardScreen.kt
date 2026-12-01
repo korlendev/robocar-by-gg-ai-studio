@@ -121,14 +121,18 @@ fun DashboardScreen(
             ) {
                 BeveledHornButton(
                     enabled = state.connectionState == ConnectionState.CONNECTED &&
-                        state.isProtocolReady && state.isBuzzerSupported,
+                        state.isProtocolReady && state.isBuzzerSupported && !state.isEmergencyStopped,
                     label = if (isVi) "CÒI" else "HORN",
                     onClick = onHorn,
                     modifier = Modifier.weight(0.78f).height(38.dp)
                 )
                 BeveledEmergencyStopButton(
                     isEmergencyStopped = state.isEmergencyStopped,
-                    label = if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP",
+                    label = if (state.isEmergencyStopped) {
+                        if (isVi) "MỞ KHÓA" else "RESET"
+                    } else {
+                        if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP"
+                    },
                     onClick = onEmergencyStop,
                     modifier = Modifier.weight(1.42f).height(38.dp)
                 )
