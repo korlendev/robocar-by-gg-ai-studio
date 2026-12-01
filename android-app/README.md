@@ -6,11 +6,11 @@ Current version: **0.7.0**.
 ## Active protocol
 
 - **Only live firmware protocol:** ROBOCAR Protocol v2 (P6). The app no longer offers or sends Legacy RC Man one-byte commands.
-- **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until `rb2,ready,ROBOCAR-UNO,2` is received.
+- **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until P6 READY is received. Capability flags are negotiated separately for the horn and graceful disconnect.
 - **Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05, 9600 baud.
 - **Frames:** newline-terminated lowercase `rb2,` ASCII frames with sequence numbers, ACK/PONG responses, STOP, and firmware watchdog reporting.
 - **Command pacing:** one conflated latest-value writer sends at most one drive frame per 100 ms wire interval; old joystick/pad samples are replaced instead of accumulating. All real frames are validated as one printable-ASCII line and encoded as US-ASCII.
-- **Error handling:** a protocol error or missed heartbeat locks drive input, requests STOP, and leaves the Bluetooth socket open for diagnosis. A physical RFCOMM closure is still reported as a Bluetooth disconnect.
+- **Error handling:** a protocol error, watchdog trip or missed heartbeat locks drive input, clears pending movement and requests STOP. Manual emergency STOP remains latched until the operator explicitly resets it while P6 is READY.
 - **Input queue:** rapid steering/throttle updates are conflated so only the latest pending drive command is written; frames from an old connection generation are discarded.
 - **Buzzer:** the dashboard horn button is enabled only when P6 firmware advertises the optional `buzzer` capability. Firmware has distinct connect/disconnect/emergency/watchdog patterns; the capability is disabled by default until the exact recovered part and driver are verified.
 - **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. No voltage/current/RPM telemetry is fabricated.
