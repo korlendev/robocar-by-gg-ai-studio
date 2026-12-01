@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
+import com.robocar.controller.domain.model.ConnectionState
 import com.robocar.controller.domain.model.SpeedProfile
 import com.robocar.controller.ui.components.GearShifter
 import com.robocar.controller.ui.components.RoadSimulationCard
@@ -52,7 +54,8 @@ fun DashboardScreen(
     onThrottleChange: (Float) -> Unit,
     onSteeringChange: (Float) -> Unit,
     onSelectGear: (Int) -> Unit,
-    onEmergencyStop: () -> Unit
+    onEmergencyStop: () -> Unit,
+    onHorn: () -> Unit
 ) {
     val isVi = state.settings.language == AppLanguage.VI
     val gearSpeeds = remember(state.settings.profileCaps) {
@@ -111,14 +114,25 @@ fun DashboardScreen(
                     .weight(1.10f)
             )
 
-            BeveledEmergencyStopButton(
-                isEmergencyStopped = state.isEmergencyStopped,
-                label = if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP",
-                onClick = onEmergencyStop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BeveledHornButton(
+                    enabled = state.connectionState == ConnectionState.CONNECTED &&
+                        state.isProtocolReady && state.isBuzzerSupported,
+                    label = if (isVi) "CÒI" else "HORN",
+                    onClick = onHorn,
+                    modifier = Modifier.weight(0.78f).height(38.dp)
+                )
+                BeveledEmergencyStopButton(
+                    isEmergencyStopped = state.isEmergencyStopped,
+                    label = if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP",
+                    onClick = onEmergencyStop,
+                    modifier = Modifier.weight(1.42f).height(38.dp)
+                )
+            }
         }
 
         // RIGHT COLUMN (4/12): Steering (Pads or Proportional Stick) + Drag Gear Shifter
@@ -148,6 +162,77 @@ fun DashboardScreen(
                     .width(78.dp)
                     .fillMaxHeight()
             )
+        }
+    }
+}
+
+@Composable
+private fun BeveledHornButton(
+    enabled: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val faceOffsetY by animateDpAsState(
+        targetValue = if (pressed) 2.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f),
+        label = "hornPress"
+    )
+    val top = if (enabled) Color(0xFF0E7490) else Color(0xFF334155)
+    val bottom = if (enabled) Color(0xFF164E63) else Color(0xFF1E293B)
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 3.dp)
+                .background(bottom, RoundedCornerShape(12.dp))
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = if (pressed) 1.dp else 3.dp)
+                .offset(y = faceOffsetY)
+                .background(
+                    brush = Brush.verticalGradient(colors = listOf(top, bottom)),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .border(
+                    width = 1.5.dp,
+                    color = if (enabled) Color(0xFF67E8F9) else Color(0xFF475569),
+                    shape = RoundedCornerShape(12.dp)
+                )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Campaign,
+                    contentDescription = null,
+                    tint = if (enabled) Color(0xFFE0F2FE) else Color(0xFF94A3B8),
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                    color = if (enabled) Color.White else Color(0xFF94A3B8)
+                )
+            }
         }
     }
 }
