@@ -428,7 +428,8 @@ class RobocarViewModel(
                 activeDirection = direction,
                 driveVector = vector,
                 command = cmd,
-                isEmergencyStopped = false
+                // Neutral pointer release must not clear a latched STOP.
+                isEmergencyStopped = if (cmd.left != 0 || cmd.right != 0) false else it.isEmergencyStopped
             )
         }
 
@@ -445,12 +446,10 @@ class RobocarViewModel(
                         frame.trim()
                     )
                 }
-            } else {
-                if (_uiState.value.isProtocolReady &&
-                    v2DriveRateLimiter.shouldSend(cmd, System.nanoTime() / 1_000_000L)
-                ) {
-                    sendV2SequencedFrame { seq -> OutboundIntent.Drive(seq, cmd) }
-                }
+            } else if (_uiState.value.isProtocolReady && cmd != current.command) {
+                latestDriveCommands.trySend(
+                    PendingDriveCommand(cmd, connectionGeneration, driveGeneration)
+                )
             }
         } else if (transport.isMock && cmd != lastLoggedCommand) {
             lastLoggedCommand = cmd
@@ -465,7 +464,9 @@ class RobocarViewModel(
     }
 
     private fun latchEmergencyStopState() {
-        v2DriveRateLimiter.reset()
+        driveGeneration += 1L
+        latestDriveCommands.tryReceive().getOrNull()
+        hornPulseJob?.cancel()
         motorTestJob?.cancel()
         lastLoggedCommand = DifferentialCommand(0, 0)
         _uiState.update {
@@ -488,8 +489,58 @@ class RobocarViewModel(
     fun triggerEmergencyStop() {
         latchEmergencyStopState()
         if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
+            if (transport.isMock) sendFrame(codec.encode(OutboundIntent.AlertStop))
+            else sendV2Frame(v2Codec.encode(OutboundIntent.AlertStop))
+        }
+    }
+
+    fun stopForBackground() {
+        latchEmergencyStopState()
+        if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
             if (transport.isMock) sendFrame(codec.encode(OutboundIntent.Stop))
             else sendV2Frame(v2Codec.encode(OutboundIntent.Stop))
+        }
+    }
+
+    fun triggerHorn() {
+        val state = _uiState.value
+        if (state.connectionState != ConnectionState.CONNECTED ||
+            !state.isProtocolReady || !state.isBuzzerSupported
+        ) return
+        if (transport.isMock) {
+            appendLog(LogCategory.COMMAND, "[MOCK] Horn tapped", "Simulated buzzer event")
+            return
+        }
+        if (hornPulseJob?.isActive == true) return
+
+        val generation = connectionGeneration
+        hornPulseJob = viewModelScope.launch {
+            var hornStarted = false
+            try {
+                val frame = writeV2Frame(
+                    requireProtocolReady = true,
+                    expectedGeneration = generation
+                ) { v2Codec.encode(OutboundIntent.Horn(true)) }
+                if (frame != null) {
+                    hornStarted = true
+                    recordV2FrameSent()
+                    appendLog(LogCategory.COMMAND, "Horn pressed", "P6 buzzer command sent")
+                    delay(220L)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                appendLog(LogCategory.ERROR, "Horn command failed", err.message)
+            } finally {
+                if (hornStarted) withContext(NonCancellable) {
+                    runCatching {
+                        writeV2Frame(expectedGeneration = generation) {
+                            v2Codec.encode(OutboundIntent.Horn(false))
+                        }
+                    }.onSuccess { sent -> if (sent != null) recordV2FrameSent() }
+                        .onFailure { err -> appendLog(LogCategory.ERROR, "Horn release failed", err.message) }
+                }
+            }
         }
     }
 
@@ -510,15 +561,22 @@ class RobocarViewModel(
             heartbeatJob?.cancel()
             negotiationTimeoutJob?.cancel()
             latchEmergencyStopState()
+            val generation = connectionGeneration
             if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
-                val stopPayload = if (transport.isMock) codec.encode(OutboundIntent.Stop) else v2Codec.encode(OutboundIntent.Stop)
+                val stopPayload = if (transport.isMock) {
+                    codec.encode(OutboundIntent.Stop)
+                } else if (_uiState.value.isBuzzerSupported && _uiState.value.isProtocolReady) {
+                    v2Codec.encode(OutboundIntent.Disconnect)
+                } else {
+                    v2Codec.encode(OutboundIntent.Stop)
+                }
                 runCatching {
                     // Keep a quiet gap after the last P6 frame so SoftwareSerial
                     // can finish any ACK/PONG before STOP is transmitted.
                     if (transport.isMock) {
                         transportWriteMutex.withLock { transport.send(stopPayload) }
                     } else {
-                        writeV2Frame { stopPayload }
+                        writeV2Frame(expectedGeneration = generation) { stopPayload }
                     }
                 }.onSuccess { frame ->
                     if (transport.isMock || frame != null) {
@@ -589,6 +647,9 @@ class RobocarViewModel(
                 ) break
                 if (System.currentTimeMillis() - lastV2ResponseAtMs > 1700L) {
                     _uiState.update { it.copy(isProtocolReady = false) }
+                    driveGeneration += 1L
+                    latestDriveCommands.tryReceive().getOrNull()
+                    hornPulseJob?.cancel()
                     _uiState.update {
                         it.copy(diagnostics = it.diagnostics.copy(
                             firmwareLabel = "ROBOCAR v2 · response timeout",
@@ -600,7 +661,7 @@ class RobocarViewModel(
                         "P6 response timeout · drive locked",
                         "A PONG/ACK was not received in time. App requested STOP and kept the Bluetooth socket open for diagnosis."
                     )
-                    requestV2Stop("heartbeat response timeout")
+                    requestV2Stop("heartbeat response timeout", alert = true)
                     break
                 }
                 sendV2SequencedFrame { seq -> OutboundIntent.Ping(seq) }
