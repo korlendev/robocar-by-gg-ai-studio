@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.6.1**.
+- Android app: **ROBOCAR Controller v0.7.0**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
@@ -24,13 +24,17 @@ alphabet.
 | Direction | Frame | Meaning |
 |---|---|---|
 | Host → MCU | `rb2,hello,2` | Negotiate protocol version 2 |
-| MCU → Host | `rb2,ready,ROBOCAR-UNO,2` | Firmware accepted session |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2` | Firmware accepted session without optional features |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer` | Firmware accepted session and advertises optional buzzer support |
 | Host → MCU | `rb2,cmd,seq,left,right` | Signed channel requests, each -255…255 |
 | MCU → Host | `rb2,ack,seq` | Command sequence accepted |
 | Host → MCU | `rb2,ping,seq` | Keepalive |
 | MCU → Host | `rb2,pong,seq` | Keepalive response |
 | Host → MCU | `rb2,stop` | Set both channels to zero |
+| Host → MCU | `rb2,stop,alert` | Set both channels to zero and play the error/emergency sound pattern |
 | MCU → Host | `rb2,ack,0` | STOP accepted |
+| Host → MCU | `rb2,horn,on` / `rb2,horn,off` | Momentary horn pulse; sent only when `buzzer` capability is advertised |
+| Host → MCU | `rb2,bye` | Graceful disconnect: stop outputs, disarm the session and play disconnect pattern |
 | MCU → Host | `rb2,status,ROBOCAR-P6,0,0,tripped` | Watchdog stopped outputs and disarmed session |
 | MCU → Host | `rb2,err,CODE` | Frame/session/sequence/character error |
 
@@ -50,17 +54,46 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
    will not silently resume the previous command.
 
 The Android implementation sends PING approximately every 350 ms after READY.
-Joystick CMD frames are rate-limited to at most 10 per second. A shared writer
-enforces a 100 ms minimum quiet interval between every host frame (CMD, PING,
-HELLO and STOP). This gives the Arduino UNO SoftwareSerial link time to switch
-between transmitting and receiving ACK/PONG responses. Drive updates are
-coalesced; high-frequency UI samples are not queued into a stale backlog.
+A single conflated writer keeps only the newest pending throttle/steering mix.
+Rapid UI samples replace stale pending commands instead of spawning a queue of
+Bluetooth writes. The shared writer keeps a 100 ms minimum quiet interval between
+all host frames. The transport rejects anything other than one printable-ASCII
+P6 line and writes US-ASCII bytes only.
 
-If ACK/PONG traffic is absent for 1700 ms, the app requests STOP and locks drive
-input while leaving the Bluetooth socket open for diagnosis. Protocol errors
-also lock drive input and request STOP without automatically closing the
-socket. The firmware watchdog is an independent fallback.
+Each command carries the connection generation it was created in. Reconnects,
+protocol faults, watchdog trips and STOP invalidate older pending drive samples.
+The writer re-checks the generation after waiting for the half-duplex quiet
+interval, immediately before transmitting.
 
+If ACK/PONG traffic is absent for 1700 ms, the app locks drive input, discards
+pending motion and requests `rb2,stop,alert`. Protocol errors also lock drive
+input and request STOP without automatically closing the socket. The firmware
+watchdog remains an independent fallback.
+
+## Buzzer capability
+
+The P6 sketch contains distinct event patterns for a successful HELLO/READY
+connection, graceful `rb2,bye` disconnect, emergency/error STOP, and unexpected
+link loss after the 1250 ms watchdog expires. A momentary horn press uses
+`rb2,horn,on` followed by `rb2,horn,off`. An abrupt Bluetooth loss is detected
+by the firmware watchdog because the app can no longer send a disconnect frame.
+
+The optional output is reserved as D11 (ATmega328P OC2A / Timer2 hardware
+compare output). Timer2 generates the nominal ~2.4 kHz waveform without a
+periodic `tone()` interrupt, avoiding additional timer-interrupt work on the
+SoftwareSerial receive path.
+
+**The buzzer capability is disabled by default** with
+`ROBOCAR_BUZZER_DRIVER_ENABLED 0`. The firmware therefore sends the ordinary
+READY response and the app disables the horn button until the recovered
+HTC1205G H-1137-LF component and a suitable external driver have been reviewed.
+Its exact electrical rating, polarity, and active/passive type are not yet
+confirmed. Do not connect an unidentified buzzer directly to an Arduino pin.
+
+The firmware now reports the first rejected input byte as
+`INVALID_CHARACTER_0xNN`, making the UART/parser failure easier to distinguish
+from a malformed frame or stale sequence.
+ 
 ## Motor channel mapping
 
 - Channel A: ENA D5, IN1 D6, IN2 D7 (logical left).
@@ -78,7 +111,8 @@ assignment and polarity depend on the actual chassis installation.
 - Basic movement using the current app and P6 firmware has been reported working
   on the assembled vehicle.
 - STOP and watchdog behavior have not been separately recorded as accepted
-  hardware tests.
+  hardware tests. The buzzer code is compiled but is not physically enabled or
+  verified with the recovered motherboard component.
 - STOP sets motor-control outputs to zero; it is not a physical battery isolator.
 - No voltage/current/RPM telemetry is claimed. STATUS contains firmware state
   and commanded channel values only.
