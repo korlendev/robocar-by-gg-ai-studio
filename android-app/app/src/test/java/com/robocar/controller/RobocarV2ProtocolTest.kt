@@ -18,10 +18,23 @@ class RobocarV2ProtocolTest {
             codec.encode(OutboundIntent.Handshake(2)),
             codec.encode(OutboundIntent.Drive(7, DifferentialCommand(120, -80))),
             codec.encode(OutboundIntent.Ping(8)),
-            codec.encode(OutboundIntent.Stop)
+            codec.encode(OutboundIntent.Stop),
+            codec.encode(OutboundIntent.AlertStop),
+            codec.encode(OutboundIntent.Horn(true)),
+            codec.encode(OutboundIntent.Horn(false)),
+            codec.encode(OutboundIntent.Disconnect)
         )
         assertEquals(
-            listOf("rb2,hello,2\n", "rb2,cmd,7,120,-80\n", "rb2,ping,8\n", "rb2,stop\n"),
+            listOf(
+                "rb2,hello,2\n",
+                "rb2,cmd,7,120,-80\n",
+                "rb2,ping,8\n",
+                "rb2,stop\n",
+                "rb2,stop,alert\n",
+                "rb2,horn,on\n",
+                "rb2,horn,off\n",
+                "rb2,bye\n"
+            ),
             frames
         )
         frames.forEach { frame -> assertFalse(frame.any { it in "FBLRGIHJS" }) }
@@ -38,6 +51,10 @@ class RobocarV2ProtocolTest {
     @Test
     fun decodesReadyAckPongAndWatchdogStatus() {
         assertEquals(InboundMessage.Ready("ROBOCAR-UNO", 2), codec.decodeLine("rb2,ready,ROBOCAR-UNO,2"))
+        assertEquals(
+            InboundMessage.Ready("ROBOCAR-UNO", 2, setOf("buzzer")),
+            codec.decodeLine("rb2,ready,ROBOCAR-UNO,2,buzzer")
+        )
         assertEquals(InboundMessage.Ack(42), codec.decodeLine("rb2,ack,42"))
         assertEquals(InboundMessage.Pong(43), codec.decodeLine("rb2,pong,43"))
         assertEquals(
