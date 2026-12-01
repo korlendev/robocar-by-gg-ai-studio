@@ -23,9 +23,12 @@ import com.robocar.controller.protocol.RobocarV2ProtocolCodec
 import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
-import com.robocar.controller.protocol.V2DriveCommandRateLimiter
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import com.robocar.controller.protocol.V2FrameWritePacer
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,11 +53,18 @@ data class RobocarUiState(
     val logs: List<LogEntry> = emptyList(),
     val isEmergencyStopped: Boolean = false,
     val activeMotorTest: String? = null,
-    val isProtocolReady: Boolean = false
+    val isProtocolReady: Boolean = false,
+    val isBuzzerSupported: Boolean = false
 ) {
     val isRobocarV2Mode: Boolean
         get() = !isMockMode
 }
+
+private data class PendingDriveCommand(
+    val command: DifferentialCommand,
+    val connectionGeneration: Long,
+    val driveGeneration: Long
+)
 
 class RobocarViewModel(
     private val transport: BluetoothTransport,
@@ -77,8 +87,12 @@ class RobocarViewModel(
     private var lastLoggedCommand = DifferentialCommand(0, 0)
     private val transportWriteMutex = Mutex()
     private val v2Codec = RobocarV2ProtocolCodec()
-    private val v2DriveRateLimiter = V2DriveCommandRateLimiter()
     private val v2FrameWritePacer = V2FrameWritePacer()
+    private val latestDriveCommands = Channel<PendingDriveCommand>(Channel.CONFLATED)
+    @Volatile private var connectionGeneration = 0L
+    @Volatile private var driveGeneration = 0L
+    private var driveWriterJob: Job? = null
+    private var hornPulseJob: Job? = null
     private var heartbeatJob: Job? = null
     private var negotiationTimeoutJob: Job? = null
     private var lastV2ResponseAtMs: Long = 0L
@@ -95,6 +109,7 @@ class RobocarViewModel(
         )
         refreshPairedDevices()
         observeTransport()
+        startLatestDriveWriter()
     }
 
     fun refreshPairedDevices() {
@@ -123,7 +138,7 @@ class RobocarViewModel(
     private fun handleStateChange(event: TransportEvent.StateChanged) {
         when (event.state) {
             ConnectionState.CONNECTED -> {
-                v2DriveRateLimiter.reset()
+                sequence = 0
                 v2FrameWritePacer.reset()
                 heartbeatJob?.cancel()
                 negotiationTimeoutJob?.cancel()
@@ -136,6 +151,7 @@ class RobocarViewModel(
                         command = DifferentialCommand(0, 0),
                         isEmergencyStopped = false,
                         isProtocolReady = transport.isMock,
+                        isBuzzerSupported = transport.isMock,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = if (transport.isMock) "SIMULATED" else "NEGOTIATING",
                             firmwareLabel = if (transport.isMock) "Simulated Demo Target" else "ROBOCAR v2 · negotiating"
@@ -159,12 +175,20 @@ class RobocarViewModel(
                 }
             }
             ConnectionState.CONNECTING -> {
-                v2DriveRateLimiter.reset()
+                connectionGeneration += 1L
+                driveGeneration += 1L
+                v2FrameWritePacer.reset()
+                latestDriveCommands.tryReceive().getOrNull()
                 heartbeatJob?.cancel()
+                hornPulseJob?.cancel()
                 negotiationTimeoutJob?.cancel()
-                _uiState.update { it.copy(isProtocolReady = false) }
                 _uiState.update {
-                    it.copy(connectionState = ConnectionState.CONNECTING, connectedDevice = event.device)
+                    it.copy(
+                        isProtocolReady = false,
+                        isBuzzerSupported = false,
+                        connectionState = ConnectionState.CONNECTING,
+                        connectedDevice = event.device
+                    )
                 }
                 appendLog(
                     LogCategory.LINK,
@@ -173,9 +197,12 @@ class RobocarViewModel(
                 )
             }
             ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
-                v2DriveRateLimiter.reset()
+                connectionGeneration += 1L
+                driveGeneration += 1L
+                latestDriveCommands.tryReceive().getOrNull()
                 v2FrameWritePacer.reset()
                 motorTestJob?.cancel()
+                hornPulseJob?.cancel()
                 heartbeatJob?.cancel()
                 negotiationTimeoutJob?.cancel()
                 _uiState.update {
@@ -187,6 +214,7 @@ class RobocarViewModel(
                         command = DifferentialCommand(0, 0),
                         activeMotorTest = null,
                         isProtocolReady = false,
+                        isBuzzerSupported = false,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = "STANDBY",
                             firmwareLabel = if (transport.isMock) "Mock Standby" else "ROBOCAR v2 offline"
@@ -222,6 +250,8 @@ class RobocarViewModel(
                                 )
                             )
                         }
+                        driveGeneration += 1L
+                        latestDriveCommands.tryReceive().getOrNull()
                         appendLog(LogCategory.ERROR, "Incompatible P6 firmware version", "Expected protocol v2, received v${message.protocolVersion}.")
                         requestV2Stop("incompatible firmware")
                     } else {
@@ -230,6 +260,7 @@ class RobocarViewModel(
                         _uiState.update {
                             it.copy(
                                 isProtocolReady = true,
+                                isBuzzerSupported = message.capabilities.contains("buzzer"),
                                 diagnostics = it.diagnostics.copy(
                                     firmwareLabel = "${message.deviceRole} · Proto v2",
                                     watchdogState = "ARMED",
@@ -237,8 +268,7 @@ class RobocarViewModel(
                                 )
                             )
                         }
-                        v2DriveRateLimiter.reset()
-                        appendLog(LogCategory.PROTOCOL, "ROBOCAR Protocol v2 READY", message.deviceRole)
+                                                appendLog(LogCategory.PROTOCOL, "ROBOCAR Protocol v2 READY", message.deviceRole)
                         startV2Heartbeat()
                     }
                 }
@@ -269,7 +299,9 @@ class RobocarViewModel(
                     }
                     if (!message.watchdogOk) {
                         heartbeatJob?.cancel()
-                        v2DriveRateLimiter.reset()
+                        driveGeneration += 1L
+                        latestDriveCommands.tryReceive().getOrNull()
+                        hornPulseJob?.cancel()
                         appendLog(
                             LogCategory.SAFETY,
                             "P6 watchdog tripped · outputs stopped",
@@ -289,7 +321,9 @@ class RobocarViewModel(
                         )
                     }
                     heartbeatJob?.cancel()
-                    v2DriveRateLimiter.reset()
+                    driveGeneration += 1L
+                    latestDriveCommands.tryReceive().getOrNull()
+                    hornPulseJob?.cancel()
                     appendLog(
                         LogCategory.ERROR,
                         "P6 firmware rejected a frame: ${message.code}",
@@ -340,10 +374,13 @@ class RobocarViewModel(
         }
     }
 
-    private fun requestV2Stop(reason: String) {
+    private fun requestV2Stop(reason: String, alert: Boolean = false) {
+        val generation = connectionGeneration
         viewModelScope.launch {
             runCatching {
-                writeV2Frame { v2Codec.encode(OutboundIntent.Stop) }
+                writeV2Frame(expectedGeneration = generation) {
+                    v2Codec.encode(if (alert) OutboundIntent.AlertStop else OutboundIntent.Stop)
+                }
             }.onSuccess { frame ->
                 if (frame != null) {
                     recordV2FrameSent()
