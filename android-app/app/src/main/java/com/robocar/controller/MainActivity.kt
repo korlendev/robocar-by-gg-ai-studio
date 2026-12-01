@@ -46,7 +46,7 @@ enum class RobocarRoute(val label: String) {
 
 class MainActivity : ComponentActivity() {
 
-    // P5 live mode: connect only to an already-paired HC-05 after explicit user selection.
+    // P6 live mode: connect only to an already-paired HC-05 after explicit user selection.
     private val transport: BluetoothTransport by lazy {
         AndroidClassicBluetoothTransport(applicationContext)
     }
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         // Request protocol STOP before leaving the app; the P6 firmware watchdog is independent.
-        viewModel.triggerEmergencyStop()
+        viewModel.stopForBackground()
         super.onPause()
     }
 
@@ -164,7 +164,8 @@ private fun RobocarAppShell(
                     onThrottleChange = viewModel::setThrottleAxis,
                     onSteeringChange = viewModel::setSteeringAxis,
                     onSelectGear = viewModel::selectGear,
-                    onEmergencyStop = viewModel::triggerEmergencyStop
+                    onEmergencyStop = viewModel::triggerEmergencyStop,
+                    onHorn = viewModel::triggerHorn
                 )
                 RobocarRoute.LOGS -> ActivityLogScreen(
                     state = state,

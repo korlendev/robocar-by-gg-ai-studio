@@ -19,7 +19,10 @@ class RobocarV2ProtocolCodec {
             "rb2,cmd,${intent.seq.coerceIn(1, 65535)},$left,$right\n"
         }
         is OutboundIntent.Ping -> "rb2,ping,${intent.seq.coerceIn(1, 65535)}\n"
+        is OutboundIntent.Horn -> "rb2,horn,${if (intent.enabled) "on" else "off"}\n"
         is OutboundIntent.Stop -> "rb2,stop\n"
+        is OutboundIntent.AlertStop -> "rb2,stop,alert\n"
+        is OutboundIntent.Disconnect -> "rb2,bye\n"
     }
 
     fun decodeLine(rawLine: String): InboundMessage {
@@ -34,10 +37,19 @@ class RobocarV2ProtocolCodec {
         return when (parts[1]) {
             "ready" -> {
                 val version = parts.getOrNull(3)?.toIntOrNull()
-                if (parts.size != 4 || version != protocolVersion) {
+                if (parts.size !in 4..5 || version != protocolVersion) {
                     InboundMessage.Error("INCOMPATIBLE_FIRMWARE")
                 } else {
-                    InboundMessage.Ready(parts[2].ifBlank { "ROBOCAR-UNO" }, version)
+                    val capabilities = parts.drop(4)
+                        .flatMap { it.split('+') }
+                        .map { it.trim().lowercase() }
+                        .filter { it.matches(Regex("[a-z0-9_-]+")) }
+                        .toSet()
+                    InboundMessage.Ready(
+                        parts[2].ifBlank { "ROBOCAR-UNO" },
+                        version,
+                        capabilities
+                    )
                 }
             }
             "ack" -> {
