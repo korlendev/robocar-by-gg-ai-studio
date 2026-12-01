@@ -14,6 +14,12 @@ const uint8_t IN3 = 8;
 const uint8_t IN4 = 9;
 const uint8_t ENB = 10;
 
+// Optional buzzer output stays disabled until the recovered part and its
+// external driver are identified and reviewed.
+#define ROBOCAR_BUZZER_DRIVER_ENABLED 0
+const uint8_t BUZZER_PIN = 11; // ATmega328P OC2A / Timer2 hardware output
+const uint8_t BUZZER_TIMER2_TOP = 103; // ~2.4 kHz at 16 MHz / 32
+
 const uint32_t WATCHDOG_TIMEOUT_MS = 1250;
 const uint8_t MAX_FRAME_LENGTH = 79;
 
@@ -21,10 +27,122 @@ char frameBuffer[MAX_FRAME_LENGTH + 1];
 uint8_t frameLength = 0;
 bool droppingFrame = false;
 bool invalidFrame = false;
+uint8_t invalidCharacterByte = 0;
 bool sessionActive = false;
 bool hasLastSequence = false;
 uint16_t lastSequence = 0;
 uint32_t lastHostFrameAt = 0;
+
+struct BeepNote {
+  uint16_t durationMs;
+  uint16_t gapMs;
+};
+
+const BeepNote CONNECTED_BEEP[] = { { 90, 0 } };
+const BeepNote DISCONNECTED_BEEP[] = { { 100, 65 }, { 170, 0 } };
+const BeepNote LINK_LOST_BEEP[] = { { 180, 80 }, { 260, 0 } };
+const BeepNote ERROR_BEEP[] = { { 65, 65 }, { 65, 65 }, { 140, 0 } };
+
+const BeepNote* activeBeepPattern = NULL;
+uint8_t activeBeepCount = 0;
+uint8_t activeBeepIndex = 0;
+uint32_t nextBeepAt = 0;
+uint32_t currentBeepOffAt = 0;
+bool beepTonePlaying = false;
+bool hornActive = false;
+
+void startBuzzerWave() {
+#if ROBOCAR_BUZZER_DRIVER_ENABLED
+  // Toggle OC2A in hardware; do not add a periodic tone ISR to SoftwareSerial.
+  pinMode(BUZZER_PIN, OUTPUT);
+  OCR2A = BUZZER_TIMER2_TOP;
+  TCNT2 = 0;
+  TCCR2A = _BV(WGM21) | _BV(COM2A0);
+  TCCR2B = _BV(CS21) | _BV(CS20);
+#endif
+}
+
+void stopBuzzerWave() {
+#if ROBOCAR_BUZZER_DRIVER_ENABLED
+  TCCR2A = _BV(WGM21);
+  TCCR2B = 0;
+  TCNT2 = 0;
+  digitalWrite(BUZZER_PIN, LOW);
+#endif
+}
+
+void stopBuzzer() {
+  hornActive = false;
+  activeBeepPattern = NULL;
+  activeBeepCount = 0;
+  activeBeepIndex = 0;
+  beepTonePlaying = false;
+  stopBuzzerWave();
+}
+
+void startBeepPattern(const BeepNote* pattern, uint8_t count) {
+  if (hornActive) return;
+  activeBeepPattern = pattern;
+  activeBeepCount = count;
+  activeBeepIndex = 0;
+  nextBeepAt = millis();
+  currentBeepOffAt = 0;
+  beepTonePlaying = false;
+}
+
+void playConnectedBeep() {
+  startBeepPattern(CONNECTED_BEEP, sizeof(CONNECTED_BEEP) / sizeof(CONNECTED_BEEP[0]));
+}
+
+void playDisconnectedBeep() {
+  startBeepPattern(DISCONNECTED_BEEP, sizeof(DISCONNECTED_BEEP) / sizeof(DISCONNECTED_BEEP[0]));
+}
+
+void playLinkLostBeep() {
+  startBeepPattern(LINK_LOST_BEEP, sizeof(LINK_LOST_BEEP) / sizeof(LINK_LOST_BEEP[0]));
+}
+
+void setHorn(bool enabled);
+
+void playErrorBeep() {
+  setHorn(false);
+  startBeepPattern(ERROR_BEEP, sizeof(ERROR_BEEP) / sizeof(ERROR_BEEP[0]));
+}
+
+void setHorn(bool enabled) {
+  hornActive = enabled;
+  if (enabled) {
+    activeBeepPattern = NULL;
+    activeBeepCount = 0;
+    beepTonePlaying = false;
+    startBuzzerWave();
+  } else {
+    stopBuzzerWave();
+  }
+}
+
+void updateBuzzer() {
+  if (hornActive || activeBeepPattern == NULL) return;
+  const uint32_t now = millis();
+
+  if (beepTonePlaying && (int32_t)(now - currentBeepOffAt) >= 0) {
+    stopBuzzerWave();
+    beepTonePlaying = false;
+  }
+
+  if (beepTonePlaying || (int32_t)(now - nextBeepAt) < 0) return;
+  if (activeBeepIndex >= activeBeepCount) {
+    activeBeepPattern = NULL;
+    activeBeepCount = 0;
+    return;
+  }
+
+  const BeepNote note = activeBeepPattern[activeBeepIndex++];
+  startBuzzerWave();
+  beepTonePlaying = true;
+  currentBeepOffAt = now + note.durationMs;
+  nextBeepAt = currentBeepOffAt + note.gapMs;
+}
 
 void stopMotors() {
   analogWrite(ENA, 0);
@@ -63,7 +181,11 @@ void applyDrive(int16_t left, int16_t right) {
 }
 
 void sendReady() {
+#if ROBOCAR_BUZZER_DRIVER_ENABLED
+  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer"));
+#else
   HC05.println(F("rb2,ready,ROBOCAR-UNO,2"));
+#endif
 }
 
 void sendAck(uint16_t sequence) {
@@ -77,8 +199,16 @@ void sendPong(uint16_t sequence) {
 }
 
 void sendError(const __FlashStringHelper* code) {
+  playErrorBeep();
   HC05.print(F("rb2,err,"));
   HC05.println(code);
+}
+
+void sendInvalidCharacterError(uint8_t badByte) {
+  playErrorBeep();
+  HC05.print(F("rb2,err,INVALID_CHARACTER_0x"));
+  if (badByte < 0x10) HC05.print('0');
+  HC05.println(badByte, HEX);
 }
 
 void sendWatchdogStatus() {
@@ -157,18 +287,36 @@ void processFrame(char* frame) {
     }
     sessionActive = true;
     lastHostFrameAt = millis();
+    setHorn(false);
+    playConnectedBeep();
     sendReady();
     return;
   }
 
   // STOP is accepted even before HELLO, so a host can always request zero output.
   if (strcmp(tokens[1], "stop") == 0) {
-    if (count != 2) {
+    if (count != 2 && !(count == 3 && strcmp(tokens[2], "alert") == 0)) {
       sendError(F("MALFORMED_STOP"));
       return;
     }
     stopMotors();
+    setHorn(false);
+    if (count == 3) playErrorBeep();
     if (sessionActive) lastHostFrameAt = millis();
+    HC05.println(F("rb2,ack,0"));
+    return;
+  }
+
+  if (strcmp(tokens[1], "bye") == 0) {
+    if (count != 2) {
+      sendError(F("MALFORMED_BYE"));
+      return;
+    }
+    stopMotors();
+    setHorn(false);
+    sessionActive = false;
+    hasLastSequence = false;
+    playDisconnectedBeep();
     HC05.println(F("rb2,ack,0"));
     return;
   }
@@ -201,6 +349,18 @@ void processFrame(char* frame) {
     return;
   }
 
+  if (strcmp(tokens[1], "horn") == 0) {
+    if (count != 3 ||
+        (strcmp(tokens[2], "on") != 0 && strcmp(tokens[2], "off") != 0)) {
+      sendError(F("MALFORMED_HORN"));
+      return;
+    }
+    lastHostFrameAt = millis();
+    setHorn(strcmp(tokens[2], "on") == 0);
+    HC05.println(F("rb2,ack,0"));
+    return;
+  }
+
   if (strcmp(tokens[1], "ping") == 0) {
     uint16_t sequence = 0;
     if (count != 3 || !parseUnsigned16(tokens[2], &sequence)) {
@@ -230,7 +390,7 @@ void readBluetoothFrames() {
       if (droppingFrame) {
         sendError(F("FRAME_TOO_LONG"));
       } else if (invalidFrame) {
-        sendError(F("INVALID_CHARACTER"));
+        sendInvalidCharacterError(invalidCharacterByte);
       } else if (frameLength > 0) {
         frameBuffer[frameLength] = '\0';
         processFrame(frameBuffer);
@@ -245,6 +405,7 @@ void readBluetoothFrames() {
     // Protocol frames are printable ASCII only. Reject control bytes and
     // non-ASCII data instead of allowing them into strtok/number parsing.
     if ((uint8_t)incoming < 0x20U || (uint8_t)incoming > 0x7EU) {
+      if (!invalidFrame) invalidCharacterByte = (uint8_t)incoming;
       invalidFrame = true;
       continue;
     }
@@ -263,6 +424,10 @@ void setup() {
   pinMode(IN3, OUTPUT);
   pinMode(IN4, OUTPUT);
   pinMode(ENB, OUTPUT);
+#if ROBOCAR_BUZZER_DRIVER_ENABLED
+  pinMode(BUZZER_PIN, OUTPUT);
+#endif
+  stopBuzzer();
   stopMotors();
   HC05.begin(9600);
 }
@@ -273,8 +438,12 @@ void loop() {
   if (sessionActive &&
       (uint32_t)(millis() - lastHostFrameAt) > WATCHDOG_TIMEOUT_MS) {
     stopMotors();
+    setHorn(false);
     sessionActive = false;
     hasLastSequence = false;
     sendWatchdogStatus();
+    playLinkLostBeep();
   }
+
+  updateBuzzer();
 }
