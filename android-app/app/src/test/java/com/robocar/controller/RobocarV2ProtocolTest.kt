@@ -55,6 +55,14 @@ class RobocarV2ProtocolTest {
             InboundMessage.Ready("ROBOCAR-UNO", 2, setOf("buzzer")),
             codec.decodeLine("rb2,ready,ROBOCAR-UNO,2,buzzer")
         )
+        assertEquals(
+            InboundMessage.Ready("ROBOCAR-UNO", 2, setOf("buzzer", "bye")),
+            codec.decodeLine("rb2,ready,ROBOCAR-UNO,2,buzzer+bye")
+        )
+        assertEquals(
+            InboundMessage.Ready("ROBOCAR-UNO", 2, setOf("bye")),
+            codec.decodeLine("rb2,ready,ROBOCAR-UNO,2,bye")
+        )
         assertEquals(InboundMessage.Ack(42), codec.decodeLine("rb2,ack,42"))
         assertEquals(InboundMessage.Pong(43), codec.decodeLine("rb2,pong,43"))
         assertEquals(
