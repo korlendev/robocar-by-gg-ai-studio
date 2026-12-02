@@ -3,7 +3,7 @@ package com.robocar.controller.protocol
 import com.robocar.controller.domain.model.DifferentialCommand
 
 /**
- * Bounds drive samples to the same ~14 Hz ceiling as the shared half-duplex
+ * Bounds drive samples to the same 10 Hz ceiling as the shared half-duplex
  * writer. The production ViewModel uses its conflated latest-command writer.
  * Zero-output updates bypass this input-sampling limiter. The shared P6 writer
  * still enforces a 100 ms wire gap for all frames so UNO SoftwareSerial can
@@ -41,6 +41,6 @@ class V2DriveCommandRateLimiter(
     }
 
     companion object {
-        const val DEFAULT_MINIMUM_INTERVAL_MS = 70L
+        const val DEFAULT_MINIMUM_INTERVAL_MS = 100L
     }
 }
