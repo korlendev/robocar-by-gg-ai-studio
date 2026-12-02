@@ -26,7 +26,7 @@ alphabet.
 | Host → MCU | `rb2,hello,2` | Negotiate protocol version 2 |
 | MCU → Host | `rb2,ready,ROBOCAR-UNO,2` | Firmware accepted session without optional commands |
 | MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye` | Firmware supports graceful disarm on app disconnect |
-| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer+bye` | Firmware supports buzzer and graceful disconnect |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer+bye` | Firmware supports buzzer and graceful disconnect |\n| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye+voltage` | Firmware supports voltage telemetry and graceful disconnect |
 | Host → MCU | `rb2,cmd,seq,left,right` | Signed channel requests, each -255…255 |
 | MCU → Host | `rb2,ack,seq` | Command sequence accepted |
 | Host → MCU | `rb2,ping,seq` | Keepalive |
