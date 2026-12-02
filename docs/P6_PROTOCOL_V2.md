@@ -143,8 +143,9 @@ assignment and polarity depend on the actual chassis installation.
   hardware tests. The buzzer code is compiled but is not physically enabled or
   verified with the recovered motherboard component.
 - STOP sets motor-control outputs to zero; it is not a physical battery isolator.
-- Battery-voltage telemetry is integrated but **disabled by default** until
-  the divider and ADC reference are physically verified. No current/RPM telemetry
-  is claimed. STATUS contains firmware state and commanded channel values only.
+- Battery-voltage telemetry is enabled by default in the P6 build and is
+  dependent on the external divider being present. Its accuracy depends on
+  calibration of the nominal ADC reference; no current/RPM telemetry is
+  claimed. STATUS contains firmware state and commanded channel values only.
 - Wiring, driver power connections, battery condition and motor behavior must
   be reviewed by an experienced adult before physical testing.
