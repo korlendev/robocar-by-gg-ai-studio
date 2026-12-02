@@ -277,6 +277,7 @@ class RobocarViewModel(
                         }
                         driveGeneration += 1L
                         latestDriveCommands.tryReceive().getOrNull()
+                        driveCommandPending = false
                         appendLog(LogCategory.ERROR, "Incompatible P6 firmware version", "Expected protocol v2, received v${message.protocolVersion}.")
                         requestV2Stop("incompatible firmware")
                     } else {
@@ -808,7 +809,7 @@ class RobocarViewModel(
                     _uiState.update { it.copy(isProtocolReady = false, isEmergencyStopped = true) }
                     driveGeneration += 1L
                     latestDriveCommands.tryReceive().getOrNull()
-driveCommandPending = false
+                    driveCommandPending = false
                     hornPulseJob?.cancel()
                     _uiState.update {
                         it.copy(diagnostics = it.diagnostics.copy(
