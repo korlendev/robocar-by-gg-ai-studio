@@ -101,6 +101,7 @@ class RobocarViewModel(
     private val v2Codec = RobocarV2ProtocolCodec()
     private val v2FrameWritePacer = V2FrameWritePacer()
     private val latestDriveCommands = Channel<PendingDriveCommand>(Channel.CONFLATED)
+    private val driveQueueLock = Any()
     @Volatile private var connectionGeneration = 0L
     @Volatile private var driveGeneration = 0L
     @Volatile private var driveCommandPending = false
@@ -195,8 +196,7 @@ class RobocarViewModel(
                 connectionGeneration += 1L
                 driveGeneration += 1L
                 v2FrameWritePacer.reset()
-                latestDriveCommands.tryReceive().getOrNull()
-                driveCommandPending = false
+                clearPendingDriveCommands()
                 heartbeatJob?.cancel()
                 hornPulseJob?.cancel()
                 negotiationTimeoutJob?.cancel()
@@ -220,8 +220,7 @@ class RobocarViewModel(
             ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
                 connectionGeneration += 1L
                 driveGeneration += 1L
-                latestDriveCommands.tryReceive().getOrNull()
-                driveCommandPending = false
+                clearPendingDriveCommands()
                 v2FrameWritePacer.reset()
                 motorTestJob?.cancel()
                 hornPulseJob?.cancel()
@@ -277,8 +276,7 @@ class RobocarViewModel(
                             )
                         }
                         driveGeneration += 1L
-                        latestDriveCommands.tryReceive().getOrNull()
-                        driveCommandPending = false
+                        clearPendingDriveCommands()
                         appendLog(LogCategory.ERROR, "Incompatible P6 firmware version", "Expected protocol v2, received v${message.protocolVersion}.")
                         requestV2Stop("incompatible firmware")
                     } else {
@@ -348,8 +346,7 @@ class RobocarViewModel(
                         _uiState.update { it.copy(batteryVoltageMv = null) }
                         heartbeatJob?.cancel()
                         driveGeneration += 1L
-                        latestDriveCommands.tryReceive().getOrNull()
-                        driveCommandPending = false
+                        clearPendingDriveCommands()
                         hornPulseJob?.cancel()
                         appendLog(
                             LogCategory.SAFETY,
@@ -372,8 +369,7 @@ class RobocarViewModel(
                     }
                     heartbeatJob?.cancel()
                     driveGeneration += 1L
-                    latestDriveCommands.tryReceive().getOrNull()
-                    driveCommandPending = false
+                    clearPendingDriveCommands()
                     hornPulseJob?.cancel()
                     appendLog(
                         LogCategory.ERROR,
@@ -523,11 +519,9 @@ class RobocarViewModel(
                     )
                 }
             } else if (_uiState.value.isProtocolReady && cmd != current.command) {
-                driveCommandPending = true
-                latestDriveCommands.trySend(
+                enqueueDriveCommand(
                     PendingDriveCommand(cmd, connectionGeneration, driveGeneration)
                 )
-                driveCommandPending = true
             }
         } else if (transport.isMock && cmd != lastLoggedCommand) {
             lastLoggedCommand = cmd
@@ -543,8 +537,7 @@ class RobocarViewModel(
 
     private fun latchEmergencyStopState() {
         driveGeneration += 1L
-        latestDriveCommands.tryReceive().getOrNull()
-        driveCommandPending = false
+        clearPendingDriveCommands()
         hornPulseJob?.cancel()
         motorTestJob?.cancel()
         lastLoggedCommand = DifferentialCommand(0, 0)
@@ -809,8 +802,7 @@ class RobocarViewModel(
                 if (System.currentTimeMillis() - lastV2ResponseAtMs > 1700L) {
                     _uiState.update { it.copy(isProtocolReady = false, isEmergencyStopped = true) }
                     driveGeneration += 1L
-                    latestDriveCommands.tryReceive().getOrNull()
-                    driveCommandPending = false
+                    clearPendingDriveCommands()
                     hornPulseJob?.cancel()
                     _uiState.update {
                         it.copy(diagnostics = it.diagnostics.copy(
@@ -857,13 +849,38 @@ class RobocarViewModel(
                         .onSuccess { frame -> if (frame != null) recordV2FrameSent() }
                         .onFailure { err -> appendLog(LogCategory.ERROR, "P6 drive write failed", err.message) }
                 } finally {
-                    // Release background-frame priority only after the newest queued drive sample
-                    // has been consumed or the current drive write has completed.
-                    driveCommandPending = !latestDriveCommands.isEmpty
+                    // Keep the pending flag coherent with queue operations under one lock.
+                    refreshDriveCommandPending()
                 }
             }
         }
     }
+
+    private fun enqueueDriveCommand(command: PendingDriveCommand) {
+        synchronized(driveQueueLock) {
+            driveCommandPending = true
+            latestDriveCommands.trySend(command)
+        }
+    }
+
+    private fun clearPendingDriveCommands() {
+        synchronized(driveQueueLock) {
+            latestDriveCommands.tryReceive().getOrNull()
+            driveCommandPending = false
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun refreshDriveCommandPending() {
+        synchronized(driveQueueLock) {
+            driveCommandPending = !latestDriveCommands.isEmpty
+        }
+    }
+
+    private fun takeNewestQueuedDriveCommand(): PendingDriveCommand? =
+        synchronized(driveQueueLock) {
+            latestDriveCommands.tryReceive().getOrNull()
+        }
 
     private fun canAdjustLiveSpeed(): Boolean = true
 
@@ -1180,7 +1197,7 @@ class RobocarViewModel(
                     return@withLock null
                 }
 
-                latestDriveCommands.tryReceive().getOrNull()?.let { pending = it }
+                takeNewestQueuedDriveCommand()?.let { pending = it }
                 if (!isCurrent(pending)) {
                     invalidated = true
                     return@withLock null
