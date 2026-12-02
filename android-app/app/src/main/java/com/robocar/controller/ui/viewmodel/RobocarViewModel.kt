@@ -44,7 +44,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
-private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 2000L
+private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 1000L
 
 data class RobocarUiState(
     val isMockMode: Boolean = true,
