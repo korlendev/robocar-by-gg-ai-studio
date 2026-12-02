@@ -25,6 +25,7 @@ import com.robocar.controller.protocol.OutboundIntent
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -842,6 +843,7 @@ class RobocarViewModel(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun startLatestDriveWriter() {
         driveWriterJob = viewModelScope.launch {
             for (pending in latestDriveCommands) {
