@@ -1,9 +1,9 @@
 package com.robocar.controller.protocol
 
 /**
- * Applies the same quiet interval to every host-to-UNO protocol frame.
- * STOP and PING do not bypass this guard: SoftwareSerial cannot transmit and
- * receive simultaneously, so the UNO must finish ACK/PONG before the next frame.
+ * Keeps a conservative half-duplex UART recovery interval between host frames
+ * while reducing the previous 100 ms control dead time. At 9600 baud, the
+ * 70 ms interval leaves margin for a CMD frame and its ACK/PONG response.
  */
 class V2FrameWritePacer(
     private val minimumIntervalMs: Long = DEFAULT_MINIMUM_INTERVAL_MS
@@ -28,6 +28,6 @@ class V2FrameWritePacer(
     }
 
     companion object {
-        const val DEFAULT_MINIMUM_INTERVAL_MS = 100L
+        const val DEFAULT_MINIMUM_INTERVAL_MS = 70L
     }
 }
