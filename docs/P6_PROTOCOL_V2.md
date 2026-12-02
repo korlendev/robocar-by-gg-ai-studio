@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.7.5**.
+- Android app: **ROBOCAR Controller v0.7.6**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
@@ -58,7 +58,7 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
    will not silently resume the previous command.
 
 The Android implementation sends PING approximately every 350 ms after READY
-and requests battery voltage every two seconds when the firmware advertises that
+and requests battery voltage every second when the firmware advertises that
 capability. A single conflated writer keeps only the newest pending
 throttle/steering mix. Live drive input is prioritized over routine PING and
 battery telemetry writes, while rapid UI samples replace stale pending commands. The shared writer keeps a 100 ms minimum
@@ -79,8 +79,8 @@ watchdog remains an independent fallback.
 ## Battery voltage telemetry
 
 The firmware can sample the battery divider on analog input A0 and answer a
-host `rb2,voltage` request with `rb2,voltage,mV`. The app polls every two
-seconds only after firmware advertises the `voltage` capability. Calibration
+host `rb2,voltage` request with `rb2,voltage,mV`. The app polls every
+second only after firmware advertises the `voltage` capability. Calibration
 uses the recorded resistor values: 4,950 ohms on the high side and 4,970 ohms
 on the low side, with a nominal 5,000 mV ADC reference. At an 8,400 mV battery
 input, the expected ADC input is approximately 4,208 mV and the ideal divider
