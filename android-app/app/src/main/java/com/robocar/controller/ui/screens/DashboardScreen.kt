@@ -2,7 +2,13 @@ package com.robocar.controller.ui.screens
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,8 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -336,35 +347,188 @@ private fun BatteryVoltageIndicator(
 ) {
     val valueText = when {
         isMockMode -> if (isVi) "MÔ PHỎNG" else "DEMO"
-        !isSupported -> if (isVi) "CHƯA BẬT" else "DISABLED"
-        millivolts == null -> if (isVi) "ĐANG ĐỌC..." else "WAITING..."
+        !isSupported -> if (isVi) "TẮT" else "DISABLED"
+        millivolts == null -> if (isVi) "ĐANG ĐỌC" else "WAITING"
         else -> {
             val centivolts = (millivolts + 5) / 10
             (centivolts / 100).toString() + "." +
                 (centivolts % 100).toString().padStart(2, '0') + " V"
         }
     }
+    val live = !isMockMode && isSupported && millivolts != null
     val accent = if (isSupported && !isMockMode) Color(0xFF67E8F9) else Color(0xFFF59E0B)
+    val statusText = when {
+        isMockMode -> if (isVi) "GIẢ LẬP" else "SIMULATED"
+        !isSupported -> if (isVi) "CHƯA KHẢ DỤNG" else "UNAVAILABLE"
+        millivolts == null -> if (isVi) "ĐANG CHỜ TÍN HIỆU" else "WAITING FOR SIGNAL"
+        else -> if (isVi) "TÍN HIỆU TRỰC TIẾP" else "LIVE TELEMETRY"
+    }
+
     Row(
-        modifier = modifier.height(24.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF0B1422))
-            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 9.dp),
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF091522), Color(0xFF102638), Color(0xFF0B1725))
+                )
+            )
+            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(11.dp))
+            .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = if (isVi) "ĐIỆN ÁP PIN" else "BATTERY VOLTAGE",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF94A3B8)
-        )
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.width(96.dp)
+        ) {
+            Text(
+                text = if (isVi) "ĐIỆN ÁP PIN" else "BATTERY",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.75.sp,
+                color = Color(0xFFE2E8F0),
+                maxLines = 1
+            )
+            Text(
+                text = statusText,
+                fontSize = 7.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.25.sp,
+                color = accent.copy(alpha = 0.86f),
+                maxLines = 1
+            )
+        }
+
+        Box(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedBatteryCore(
+                tint = accent,
+                active = live,
+                modifier = Modifier.size(width = 76.dp, height = 39.dp)
+            )
+        }
+
         Text(
             text = valueText,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = accent
+            fontFamily = FontFamily.Monospace,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Black,
+            color = if (live) Color(0xFFE6FCFF) else accent,
+            maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun AnimatedBatteryCore(
+    tint: Color,
+    active: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val animation = rememberInfiniteTransition(label = "batteryEnergy")
+    val pulse by animation.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 720),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "batteryGlow"
+    )
+    val sweep by animation.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1450),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "batterySweep"
+    )
+
+    Canvas(modifier = modifier) {
+        val stroke = 2.dp.toPx()
+        val left = size.width * 0.08f
+        val top = size.height * 0.20f
+        val bodyWidth = size.width * 0.76f
+        val bodyHeight = size.height * 0.60f
+        val radius = CornerRadius(bodyHeight * 0.22f, bodyHeight * 0.22f)
+        val glow = if (active) pulse else 0.25f
+
+        // Soft outer energy halo
+        drawRoundRect(
+            color = tint.copy(alpha = 0.10f + glow * 0.13f),
+            topLeft = Offset(left - stroke * 1.5f, top - stroke * 1.5f),
+            size = Size(bodyWidth + stroke * 3f, bodyHeight + stroke * 3f),
+            cornerRadius = CornerRadius(bodyHeight * 0.30f, bodyHeight * 0.30f),
+            style = Stroke(width = stroke * 2f)
+        )
+
+        // Battery shell and terminal
+        drawRoundRect(
+            color = tint.copy(alpha = 0.10f),
+            topLeft = Offset(left, top),
+            size = Size(bodyWidth, bodyHeight),
+            cornerRadius = radius
+        )
+        drawRoundRect(
+            color = tint.copy(alpha = 0.82f),
+            topLeft = Offset(left, top),
+            size = Size(bodyWidth, bodyHeight),
+            cornerRadius = radius,
+            style = Stroke(width = stroke)
+        )
+        drawRoundRect(
+            color = tint.copy(alpha = 0.9f),
+            topLeft = Offset(left + bodyWidth, top + bodyHeight * 0.31f),
+            size = Size(size.width * 0.075f, bodyHeight * 0.38f),
+            cornerRadius = CornerRadius(stroke, stroke)
+        )
+
+        // Four animated energy cells. This is a visual animation, not a charge estimate.
+        val innerLeft = left + stroke * 2.0f
+        val innerTop = top + stroke * 1.7f
+        val innerWidth = bodyWidth - stroke * 4.0f
+        val innerHeight = bodyHeight - stroke * 3.4f
+        val gap = stroke * 0.85f
+        val cellWidth = (innerWidth - gap * 3f) / 4f
+        val brightCell = (sweep * 4f).toInt().coerceIn(0, 3)
+
+        for (index in 0..3) {
+            val cellAlpha = if (active) {
+                if (index == brightCell) 0.52f + pulse * 0.45f else 0.38f + pulse * 0.10f
+            } else {
+                0.20f
+            }
+            drawRoundRect(
+                color = tint.copy(alpha = cellAlpha),
+                topLeft = Offset(innerLeft + index * (cellWidth + gap), innerTop),
+                size = Size(cellWidth, innerHeight),
+                cornerRadius = CornerRadius(stroke, stroke)
+            )
+        }
+
+        if (active) {
+            val scanX = innerLeft + sweep * (innerWidth - stroke)
+            drawLine(
+                color = Color.White.copy(alpha = 0.78f * pulse),
+                start = Offset(scanX, innerTop - stroke * 0.3f),
+                end = Offset(scanX, innerTop + innerHeight + stroke * 0.3f),
+                strokeWidth = stroke * 0.85f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = Color(0xFFBDFBFF).copy(alpha = 0.45f + 0.45f * pulse),
+                radius = stroke * 0.72f,
+                center = Offset(size.width * 0.92f, size.height * 0.22f)
+            )
+            drawCircle(
+                color = tint.copy(alpha = 0.30f + 0.48f * pulse),
+                radius = stroke * 0.52f,
+                center = Offset(size.width * 0.93f, size.height * 0.78f)
+            )
+        }
     }
 }
