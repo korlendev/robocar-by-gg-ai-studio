@@ -18,10 +18,10 @@ const uint8_t ENB = 10;
 // external driver are identified and reviewed.
 #define ROBOCAR_BUZZER_DRIVER_ENABLED 0
 
-// Battery voltage measurement is compiled in but disabled until the physical
-// divider and the board's measured ADC reference are verified.
+// Battery voltage measurement uses the verified 4.95 kΩ / 4.97 kΩ divider.
+// Set this to 0 at build time to produce a firmware image without voltage polling.
 #ifndef ROBOCAR_VOLTAGE_DIVIDER_ENABLED
-#define ROBOCAR_VOLTAGE_DIVIDER_ENABLED 0
+#define ROBOCAR_VOLTAGE_DIVIDER_ENABLED 1
 #endif
 const uint8_t BATTERY_SENSE_PIN = A0;
 const uint16_t BATTERY_DIVIDER_TOP_OHMS = 4950;
