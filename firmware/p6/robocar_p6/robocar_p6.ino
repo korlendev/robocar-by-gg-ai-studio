@@ -17,6 +17,16 @@ const uint8_t ENB = 10;
 // Optional buzzer output stays disabled until the recovered part and its
 // external driver are identified and reviewed.
 #define ROBOCAR_BUZZER_DRIVER_ENABLED 0
+
+// Battery voltage measurement is compiled in but disabled until the physical
+// divider and the board's measured ADC reference are verified.
+#ifndef ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+#define ROBOCAR_VOLTAGE_DIVIDER_ENABLED 0
+#endif
+const uint8_t BATTERY_SENSE_PIN = A0;
+const uint16_t BATTERY_DIVIDER_TOP_OHMS = 4950;
+const uint16_t BATTERY_DIVIDER_BOTTOM_OHMS = 4970;
+const uint16_t BATTERY_ADC_REFERENCE_MV = 5000;
 const uint8_t BUZZER_PIN = 11; // ATmega328P OC2A / Timer2 hardware output
 const uint8_t BUZZER_TIMER2_TOP = 103; // ~2.4 kHz at 16 MHz / 32
 
@@ -181,8 +191,12 @@ void applyDrive(int16_t left, int16_t right) {
 }
 
 void sendReady() {
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
+#if ROBOCAR_BUZZER_DRIVER_ENABLED && ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer+bye+voltage"));
+#elif ROBOCAR_BUZZER_DRIVER_ENABLED
   HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer+bye"));
+#elif ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,bye+voltage"));
 #else
   HC05.println(F("rb2,ready,ROBOCAR-UNO,2,bye"));
 #endif
@@ -214,6 +228,32 @@ void sendInvalidCharacterError(uint8_t badByte) {
 void sendWatchdogStatus() {
   HC05.println(F("rb2,status,ROBOCAR-P6,0,0,tripped"));
 }
+
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+uint32_t readBatteryVoltageMillivolts() {
+  uint32_t total = 0;
+  for (uint8_t sample = 0; sample < 16; ++sample) {
+    total += (uint16_t)analogRead(BATTERY_SENSE_PIN);
+  }
+  const uint16_t raw = (uint16_t)((total + 8UL) / 16UL);
+  if (raw <= 1U || raw >= 1022U) return 0UL;
+
+  const uint32_t adcPinMillivolts =
+      ((uint32_t)raw * BATTERY_ADC_REFERENCE_MV + 511UL) / 1023UL;
+  const uint32_t dividerNumerator =
+      (uint32_t)BATTERY_DIVIDER_TOP_OHMS + BATTERY_DIVIDER_BOTTOM_OHMS;
+  return (adcPinMillivolts * dividerNumerator +
+          BATTERY_DIVIDER_BOTTOM_OHMS / 2UL) /
+         BATTERY_DIVIDER_BOTTOM_OHMS;
+}
+
+void sendBatteryVoltageTelemetry() {
+  const uint32_t millivolts = readBatteryVoltageMillivolts();
+  if (millivolts == 0UL) return;
+  HC05.print(F("rb2,voltage,"));
+  HC05.println(millivolts);
+}
+#endif
 
 bool parseUnsigned16(const char* text, uint16_t* value) {
   if (text == NULL || *text == '\0') return false;
@@ -326,6 +366,20 @@ void processFrame(char* frame) {
     return;
   }
 
+  if (strcmp(tokens[1], "voltage") == 0) {
+    if (count != 2) {
+      sendError(F("MALFORMED_VOLTAGE_REQUEST"));
+      return;
+    }
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+    lastHostFrameAt = millis();
+    sendBatteryVoltageTelemetry();
+#else
+    sendError(F("VOLTAGE_DISABLED"));
+#endif
+    return;
+  }
+
   if (strcmp(tokens[1], "cmd") == 0) {
     uint16_t sequence = 0;
     int16_t left = 0;
@@ -429,6 +483,10 @@ void setup() {
 #endif
   stopBuzzer();
   stopMotors();
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+  pinMode(BATTERY_SENSE_PIN, INPUT);
+  analogReference(DEFAULT);
+#endif
   HC05.begin(9600);
 }
 
