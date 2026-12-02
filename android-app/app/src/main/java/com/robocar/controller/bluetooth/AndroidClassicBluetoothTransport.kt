@@ -14,7 +14,6 @@ import com.robocar.controller.domain.model.BluetoothDeviceInfo
 import com.robocar.controller.domain.model.ConnectionState
 import com.robocar.controller.protocol.V2FrameValidator
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
