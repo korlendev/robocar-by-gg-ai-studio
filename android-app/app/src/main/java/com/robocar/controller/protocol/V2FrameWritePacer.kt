@@ -1,9 +1,9 @@
 package com.robocar.controller.protocol
 
 /**
- * Keeps a conservative half-duplex UART recovery interval between host frames
- * while reducing the previous 100 ms control dead time. At 9600 baud, the
- * 70 ms interval leaves margin for a CMD frame and its ACK/PONG response.
+ * Keeps a conservative half-duplex UART recovery interval between host frames.
+ * At 9600 baud, the 100 ms interval leaves additional margin for a CMD frame
+ * and its ACK/PONG response on the UNO SoftwareSerial link.
  */
 class V2FrameWritePacer(
     private val minimumIntervalMs: Long = DEFAULT_MINIMUM_INTERVAL_MS
@@ -28,6 +28,6 @@ class V2FrameWritePacer(
     }
 
     companion object {
-        const val DEFAULT_MINIMUM_INTERVAL_MS = 70L
+        const val DEFAULT_MINIMUM_INTERVAL_MS = 100L
     }
 }
