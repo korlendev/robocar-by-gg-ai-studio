@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.7.4**.
+- Android app: **ROBOCAR Controller v0.7.5**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
@@ -88,14 +88,17 @@ scale factor is 1.99598.
 
 **Voltage telemetry is enabled by default** with
 \`ROBOCAR_VOLTAGE_DIVIDER_ENABLED 1\`. The firmware advertises the `voltage`
-capability in READY, and the Android app polls once per second and displays the
+capability in READY, and the Android app polls every two seconds and displays the
 reported voltage. The divider constants are 4,950 ohms (high side) and 4,970
 ohms (low side), with `BATTERY_ADC_REFERENCE_MV` currently set to a nominal
 5,000 mV. At 8,400 mV pack input, the expected A0 input is approximately
 4,208 mV. The displayed reading is an estimate until the UNO's actual AVcc /
 ADC reference is measured and that constant is calibrated. The app displays
-only firmware-reported voltage; it does not invent a percentage or battery
-chemistry estimate. To compile a firmware image with voltage polling disabled,
+the firmware-reported voltage and an explicitly approximate 2S Li-ion
+state-of-charge estimate based on a typical resting-voltage lookup table. The
+percentage is not a fuel-gauge measurement: load sag, cell chemistry/age,
+temperature and the nominal ADC reference can shift it. It should be read as a
+rough visual guide rather than an exact remaining capacity. To compile a firmware image with voltage polling disabled,
 set `ROBOCAR_VOLTAGE_DIVIDER_ENABLED=0`.
 
 ## Buzzer capability
