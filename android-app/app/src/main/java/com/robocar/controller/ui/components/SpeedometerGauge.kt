@@ -340,7 +340,7 @@ fun SpeedometerGauge(
 
                 }
 
-                // Vertical Divider + Compact Right-Side Telemetry
+                // Vertical Divider + Compact Output Readout
                 Row(
                     modifier = Modifier
                         .height(IntrinsicSize.Min)
