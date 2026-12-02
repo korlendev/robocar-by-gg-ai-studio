@@ -537,12 +537,13 @@ private fun TactileDrivePad(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
+                    down.consume()
                     onPress()
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
                             if (!change.pressed) break
                         }
                     } finally {
