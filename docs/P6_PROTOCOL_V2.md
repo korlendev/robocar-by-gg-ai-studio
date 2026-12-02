@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.7.0**.
+- Android app: **ROBOCAR Controller v0.7.2**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
@@ -30,7 +30,9 @@ alphabet.
 | Host → MCU | `rb2,cmd,seq,left,right` | Signed channel requests, each -255…255 |
 | MCU → Host | `rb2,ack,seq` | Command sequence accepted |
 | Host → MCU | `rb2,ping,seq` | Keepalive |
+| Host → MCU | `rb2,voltage` | Request one battery-voltage sample when the voltage capability is advertised |
 | MCU → Host | `rb2,pong,seq` | Keepalive response |
+| MCU → Host | `rb2,voltage,mV` | Battery voltage in millivolts, returned in response to the host request |
 | Host → MCU | `rb2,stop` | Set both channels to zero |
 | Host → MCU | `rb2,stop,alert` | Set both channels to zero and play the error/emergency sound pattern |
 | MCU → Host | `rb2,ack,0` | STOP accepted |
@@ -54,11 +56,13 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
 7. After watchdog trip, the host must reconnect and negotiate again. Firmware
    will not silently resume the previous command.
 
-The Android implementation sends PING approximately every 350 ms after READY.
-A single conflated writer keeps only the newest pending throttle/steering mix.
-Rapid UI samples replace stale pending commands instead of spawning a queue of
-Bluetooth writes. The shared writer keeps a 100 ms minimum quiet interval between
-all host frames. The transport rejects anything other than one printable-ASCII
+The Android implementation sends PING approximately every 350 ms after READY
+and requests battery voltage once per second when the firmware advertises that
+capability. A single conflated writer keeps only the newest pending
+throttle/steering mix. Rapid UI samples replace stale pending commands instead
+of spawning a queue of Bluetooth writes. The shared writer keeps a 70 ms minimum
+quiet interval between all host frames, reducing the previous 100 ms control
+wait while preserving a half-duplex margin for the 9600-baud SoftwareSerial reply. The transport rejects anything other than one printable-ASCII
 P6 line and writes US-ASCII bytes only.
 
 Each command carries the connection generation it was created in. Reconnects,
@@ -70,6 +74,23 @@ If ACK/PONG traffic is absent for 1700 ms, the app locks drive input, discards
 pending motion and requests `rb2,stop,alert`. Protocol errors also lock drive
 input and request STOP without automatically closing the socket. The firmware
 watchdog remains an independent fallback.
+
+## Battery voltage telemetry
+
+The firmware can sample the battery divider on analog input A0 and answer a
+host \`rb2,voltage\` request with \`rb2,voltage,mV\`. The app polls once per
+second only after firmware advertises the \`voltage\` capability. Calibration
+uses the measured resistor values: 4,950 ohms on the high side and 4,970 ohms
+on the low side, with a nominal 5,000 mV ADC reference. At an 8,400 mV battery
+input, the expected ADC input is approximately 4,208 mV and the ideal divider
+scale factor is 1.99598.
+
+**Voltage telemetry remains disabled by default** with
+\`ROBOCAR_VOLTAGE_DIVIDER_ENABLED 0\`. Enable it only after an experienced
+adult has verified the battery's actual maximum voltage, divider, common
+reference, and the UNO's measured ADC supply/reference. The app displays only
+the firmware-reported voltage; it does not invent a percentage or battery
+chemistry estimate.
 
 ## Buzzer capability
 
@@ -117,7 +138,8 @@ assignment and polarity depend on the actual chassis installation.
   hardware tests. The buzzer code is compiled but is not physically enabled or
   verified with the recovered motherboard component.
 - STOP sets motor-control outputs to zero; it is not a physical battery isolator.
-- No voltage/current/RPM telemetry is claimed. STATUS contains firmware state
-  and commanded channel values only.
+- Battery-voltage telemetry is integrated but **disabled by default** until
+  the divider and ADC reference are physically verified. No current/RPM telemetry
+  is claimed. STATUS contains firmware state and commanded channel values only.
 - Wiring, driver power connections, battery condition and motor behavior must
   be reviewed by an experienced adult before physical testing.
