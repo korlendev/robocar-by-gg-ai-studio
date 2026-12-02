@@ -382,51 +382,7 @@ fun SpeedometerGauge(
                                 modifier = Modifier.padding(start = 1.dp, bottom = 1.dp)
                             )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            Text(
-                                text = if (isVi) "ĐIỆN ÁP" else "VOLTAGE",
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8),
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "--.- V",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE2E8F0),
-                                maxLines = 1
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            Text(
-                                text = if (isVi) "DÒNG ĐIỆN" else "CURRENT",
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8),
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "--.-- A",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE2E8F0),
-                                maxLines = 1
-                            )
-                        }
-                        Text(
-                            text = if (isMockMode) {
-                                if (isVi) "CHỈ MÔ PHỎNG" else "SIM · NO SENSOR"
-                            } else {
-                                if (isVi) "CHƯA CÓ TELEMETRY" else "NO TELEMETRY"
-                            },
-                            fontSize = 7.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = StatusAmber,
-                            maxLines = 1
-                        )
+
                     }
                 }
             }
