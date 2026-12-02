@@ -9,7 +9,7 @@ Current version: **0.7.3**.
 - **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until P6 READY is received. Capability flags are negotiated separately for the horn, battery voltage, and graceful disconnect.
 - **Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05, 9600 baud.
 - **Frames:** newline-terminated lowercase `rb2,` ASCII frames with sequence numbers, ACK/PONG responses, STOP, and firmware watchdog reporting.
-- **Command pacing:** one conflated latest-value writer sends at most one frame per 70 ms half-duplex wire interval; old joystick/pad samples are replaced instead of accumulating. All real frames are validated as one printable-ASCII line and encoded as US-ASCII.
+- **Command pacing:** one conflated latest-value writer sends at most one frame per 100 ms half-duplex wire interval; old joystick/pad samples are replaced instead of accumulating. All real frames are validated as one printable-ASCII line and encoded as US-ASCII.
 - **Error handling:** a protocol error, watchdog trip or missed heartbeat locks drive input, clears pending movement and requests STOP. Manual emergency STOP remains latched until the operator explicitly resets it while P6 is READY.
 - **Input queue:** rapid steering/throttle updates are conflated so only the latest pending drive command is written; frames from an old connection generation are discarded.
 - **Battery voltage:** firmware advertises `voltage` by default, and the app requests a sample once per second and displays the returned `rb2,voltage,mV`. A0 uses the measured 4.95 kΩ / 4.97 kΩ divider values and a nominal 5.00 V ADC reference; the displayed value remains an estimate until the actual ADC reference is calibrated.
@@ -27,7 +27,7 @@ Current version: **0.7.3**.
 
 - `domain/` — drive models and differential command mixing.
 - `protocol/RobocarV2ProtocolCodec.kt` — P6 frame encoder/decoder.
-- `protocol/V2FrameWritePacer.kt` — 70 ms P6 wire quiet interval shared by all outbound frames.
+- `protocol/V2FrameWritePacer.kt` — 100 ms P6 wire quiet interval shared by all outbound frames.
 - `protocol/V2FrameValidator.kt` — outbound one-line printable-ASCII guard.
 - `bluetooth/AndroidClassicBluetoothTransport.kt` — native RFCOMM/SPP transport.
 - `bluetooth/MockBluetoothTransport.kt` — isolated demo/test transport.
