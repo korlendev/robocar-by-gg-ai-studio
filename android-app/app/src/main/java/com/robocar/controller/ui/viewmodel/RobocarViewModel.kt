@@ -42,6 +42,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
+private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 1000L
+
 data class RobocarUiState(
     val isMockMode: Boolean = true,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
@@ -58,6 +60,8 @@ data class RobocarUiState(
     val activeMotorTest: String? = null,
     val isProtocolReady: Boolean = false,
     val isBuzzerSupported: Boolean = false,
+    val isBatteryVoltageSupported: Boolean = false,
+    val batteryVoltageMv: Int? = null,
     val supportsGracefulDisconnect: Boolean = false
 ) {
     val isRobocarV2Mode: Boolean
@@ -103,6 +107,7 @@ class RobocarViewModel(
     private var heartbeatJob: Job? = null
     private var negotiationTimeoutJob: Job? = null
     private var lastV2ResponseAtMs: Long = 0L
+    private var lastBatteryPollAtMs: Long = 0L
 
     init {
         appendLog(
@@ -159,6 +164,8 @@ class RobocarViewModel(
                         isEmergencyStopped = false,
                         isProtocolReady = transport.isMock,
                         isBuzzerSupported = transport.isMock,
+                        isBatteryVoltageSupported = false,
+                        batteryVoltageMv = null,
                         supportsGracefulDisconnect = transport.isMock,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = if (transport.isMock) "SIMULATED" else "NEGOTIATING",
@@ -194,6 +201,8 @@ class RobocarViewModel(
                     it.copy(
                         isProtocolReady = false,
                         isBuzzerSupported = false,
+                        isBatteryVoltageSupported = false,
+                        batteryVoltageMv = null,
                         supportsGracefulDisconnect = false,
                         connectionState = ConnectionState.CONNECTING,
                         connectedDevice = event.device
@@ -224,6 +233,8 @@ class RobocarViewModel(
                         activeMotorTest = null,
                         isProtocolReady = false,
                         isBuzzerSupported = false,
+                        isBatteryVoltageSupported = false,
+                        batteryVoltageMv = null,
                         supportsGracefulDisconnect = false,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = "STANDBY",
@@ -272,6 +283,8 @@ class RobocarViewModel(
                             it.copy(
                                 isProtocolReady = true,
                                 isBuzzerSupported = message.capabilities.contains("buzzer"),
+                                isBatteryVoltageSupported = message.capabilities.contains("voltage"),
+                                batteryVoltageMv = null,
                                 supportsGracefulDisconnect = message.capabilities.contains("bye"),
                                 diagnostics = it.diagnostics.copy(
                                     firmwareLabel = "${message.deviceRole} · Proto v2",
@@ -281,6 +294,7 @@ class RobocarViewModel(
                             )
                         }
                                                 appendLog(LogCategory.PROTOCOL, "ROBOCAR Protocol v2 READY", message.deviceRole)
+                        lastBatteryPollAtMs = 0L
                         startV2Heartbeat()
                     }
                 }
@@ -301,6 +315,17 @@ class RobocarViewModel(
                         it.copy(diagnostics = it.diagnostics.copy(lastAckAtMs = lastV2ResponseAtMs))
                     }
                 }
+                is InboundMessage.Voltage -> {
+                    if (_uiState.value.isBatteryVoltageSupported) {
+                        _uiState.update { it.copy(batteryVoltageMv = message.millivolts) }
+                    } else {
+                        appendLog(
+                            LogCategory.PROTOCOL,
+                            "Unexpected battery telemetry",
+                            "Firmware sent voltage data without advertising the voltage capability."
+                        )
+                    }
+                }
                 is InboundMessage.Status -> {
                     lastV2ResponseAtMs = System.currentTimeMillis()
                     _uiState.update {
@@ -315,6 +340,7 @@ class RobocarViewModel(
                         )
                     }
                     if (!message.watchdogOk) {
+                        _uiState.update { it.copy(batteryVoltageMv = null) }
                         heartbeatJob?.cancel()
                         driveGeneration += 1L
                         latestDriveCommands.tryReceive().getOrNull()
@@ -372,6 +398,7 @@ class RobocarViewModel(
                     ))
                 }
             }
+            is InboundMessage.Voltage -> Unit
             is InboundMessage.Status -> {
                 _uiState.update {
                     it.copy(diagnostics = it.diagnostics.copy(
@@ -787,6 +814,18 @@ class RobocarViewModel(
                     )
                     requestV2Stop("heartbeat response timeout", alert = true)
                     break
+                }
+                val nowMs = System.currentTimeMillis()
+                if (_uiState.value.isBatteryVoltageSupported &&
+                    nowMs - lastBatteryPollAtMs >= BATTERY_VOLTAGE_POLL_INTERVAL_MS
+                ) {
+                    lastBatteryPollAtMs = nowMs
+                    runCatching {
+                        writeV2Frame(requireProtocolReady = true) {
+                            v2Codec.encode(OutboundIntent.VoltageRequest)
+                        }
+                    }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
+                        .onFailure { err -> appendLog(LogCategory.ERROR, "Battery voltage request failed", err.message) }
                 }
                 sendV2SequencedFrame { seq -> OutboundIntent.Ping(seq) }
             }
