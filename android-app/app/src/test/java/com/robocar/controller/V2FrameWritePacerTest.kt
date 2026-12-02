@@ -18,10 +18,10 @@ class V2FrameWritePacerTest {
         val pacer = V2FrameWritePacer()
         pacer.markSent(1_000L)
 
-        assertEquals(100L, pacer.delayBeforeNextWriteMs(1_000L))
-        assertEquals(60L, pacer.delayBeforeNextWriteMs(1_040L))
-        assertEquals(1L, pacer.delayBeforeNextWriteMs(1_099L))
-        assertEquals(0L, pacer.delayBeforeNextWriteMs(1_100L))
+        assertEquals(70L, pacer.delayBeforeNextWriteMs(1_000L))
+        assertEquals(30L, pacer.delayBeforeNextWriteMs(1_040L))
+        assertEquals(1L, pacer.delayBeforeNextWriteMs(1_069L))
+        assertEquals(0L, pacer.delayBeforeNextWriteMs(1_070L))
     }
 
     @Test
@@ -30,7 +30,7 @@ class V2FrameWritePacerTest {
         val pacer = V2FrameWritePacer()
         pacer.markSent(2_000L)
         assertTrue(pacer.delayBeforeNextWriteMs(2_025L) > 0L)
-        assertEquals(0L, pacer.delayBeforeNextWriteMs(2_100L))
+        assertEquals(0L, pacer.delayBeforeNextWriteMs(2_070L))
     }
 
     @Test
