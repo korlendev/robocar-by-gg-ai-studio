@@ -1,19 +1,20 @@
 # ROBOCAR Controller — P6 Native Android
 
 Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 build.
-Current version: **0.7.1**.
+Current version: **0.7.2**.
 
 ## Active protocol
 
 - **Only live firmware protocol:** ROBOCAR Protocol v2 (P6). The app no longer offers or sends Legacy RC Man one-byte commands.
-- **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until P6 READY is received. Capability flags are negotiated separately for the horn and graceful disconnect.
+- **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until P6 READY is received. Capability flags are negotiated separately for the horn, battery voltage, and graceful disconnect.
 - **Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05, 9600 baud.
 - **Frames:** newline-terminated lowercase `rb2,` ASCII frames with sequence numbers, ACK/PONG responses, STOP, and firmware watchdog reporting.
-- **Command pacing:** one conflated latest-value writer sends at most one drive frame per 100 ms wire interval; old joystick/pad samples are replaced instead of accumulating. All real frames are validated as one printable-ASCII line and encoded as US-ASCII.
+- **Command pacing:** one conflated latest-value writer sends at most one frame per 70 ms half-duplex wire interval; old joystick/pad samples are replaced instead of accumulating. All real frames are validated as one printable-ASCII line and encoded as US-ASCII.
 - **Error handling:** a protocol error, watchdog trip or missed heartbeat locks drive input, clears pending movement and requests STOP. Manual emergency STOP remains latched until the operator explicitly resets it while P6 is READY.
 - **Input queue:** rapid steering/throttle updates are conflated so only the latest pending drive command is written; frames from an old connection generation are discarded.
+- **Battery voltage:** the app requests and displays `rb2,voltage,mV` only when firmware advertises `voltage`. Firmware samples A0 using the measured 4.95 kΩ / 4.97 kΩ divider calibration and a nominal 5.00 V ADC reference; telemetry is disabled by default until the actual divider and ADC reference are checked.
 - **Buzzer:** the dashboard horn button is enabled only when P6 firmware advertises the optional `buzzer` capability. Firmware has distinct connect/disconnect/emergency/watchdog patterns; the capability is disabled by default until the exact recovered part and driver are verified.
-- **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. No voltage/current/RPM telemetry is fabricated.
+- **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. Voltage is shown only after real firmware telemetry is received; no current/RPM telemetry is fabricated.
 
 ## Firmware
 
@@ -26,7 +27,7 @@ Current version: **0.7.1**.
 
 - `domain/` — drive models and differential command mixing.
 - `protocol/RobocarV2ProtocolCodec.kt` — P6 frame encoder/decoder.
-- `protocol/V2FrameWritePacer.kt` — 100 ms P6 wire quiet interval shared by all outbound frames.
+- `protocol/V2FrameWritePacer.kt` — 70 ms P6 wire quiet interval shared by all outbound frames.
 - `protocol/V2FrameValidator.kt` — outbound one-line printable-ASCII guard.
 - `bluetooth/AndroidClassicBluetoothTransport.kt` — native RFCOMM/SPP transport.
 - `bluetooth/MockBluetoothTransport.kt` — isolated demo/test transport.
