@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.robocar.controller.domain.battery.TwoCellLiIonChargeEstimator
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ConnectionState
 import com.robocar.controller.domain.model.SpeedProfile
@@ -346,6 +347,12 @@ private fun BatteryVoltageIndicator(
     millivolts: Int?,
     modifier: Modifier = Modifier
 ) {
+    val live = !isMockMode && isSupported && millivolts != null
+    val estimatedPercent = if (live) {
+        millivolts?.let(TwoCellLiIonChargeEstimator::estimatePercent)
+    } else {
+        null
+    }
     val valueText = when {
         isMockMode -> if (isVi) "MÔ PHỎNG" else "DEMO"
         !isSupported -> if (isVi) "TẮT" else "DISABLED"
@@ -356,13 +363,17 @@ private fun BatteryVoltageIndicator(
                 (centivolts % 100).toString().padStart(2, '0') + " V"
         }
     }
-    val live = !isMockMode && isSupported && millivolts != null
-    val accent = if (isSupported && !isMockMode) Color(0xFF67E8F9) else Color(0xFFF59E0B)
+    val accent = when {
+        !live -> Color(0xFFF59E0B)
+        estimatedPercent != null && estimatedPercent <= 15 -> Color(0xFFFB7185)
+        estimatedPercent != null && estimatedPercent <= 35 -> Color(0xFFFBBF24)
+        else -> Color(0xFF67E8F9)
+    }
     val statusText = when {
         isMockMode -> if (isVi) "GIẢ LẬP" else "SIMULATED"
         !isSupported -> if (isVi) "CHƯA KHẢ DỤNG" else "UNAVAILABLE"
         millivolts == null -> if (isVi) "ĐANG CHỜ TÍN HIỆU" else "WAITING FOR SIGNAL"
-        else -> if (isVi) "TÍN HIỆU TRỰC TIẾP" else "LIVE TELEMETRY"
+        else -> if (isVi) "ƯỚC TÍNH · 2S LI-ION" else "ESTIMATE · 2S LI-ION"
     }
 
     Row(
@@ -381,7 +392,7 @@ private fun BatteryVoltageIndicator(
     ) {
         Column(
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.width(96.dp)
+            modifier = Modifier.width(104.dp)
         ) {
             Text(
                 text = if (isVi) "ĐIỆN ÁP PIN" else "BATTERY",
@@ -395,7 +406,7 @@ private fun BatteryVoltageIndicator(
                 text = statusText,
                 fontSize = 7.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.25.sp,
+                letterSpacing = 0.15.sp,
                 color = accent.copy(alpha = 0.86f),
                 maxLines = 1
             )
@@ -407,28 +418,50 @@ private fun BatteryVoltageIndicator(
         ) {
             AnimatedBatteryCore(
                 tint = accent,
+                chargePercent = estimatedPercent,
                 active = live,
                 modifier = Modifier.size(width = 76.dp, height = 39.dp)
             )
         }
 
-        Text(
-            text = valueText,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Black,
-            color = if (live) Color(0xFFE6FCFF) else accent,
-            maxLines = 1
-        )
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.width(65.dp)
+        ) {
+            Text(
+                text = estimatedPercent?.let { "$it%" } ?: "--%",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black,
+                color = if (live) Color(0xFFE6FCFF) else accent,
+                maxLines = 1
+            )
+            Text(
+                text = valueText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF94A3B8),
+                maxLines = 1
+            )
+        }
     }
 }
 
 @Composable
 private fun AnimatedBatteryCore(
     tint: Color,
+    chargePercent: Int?,
     active: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val targetFill = (chargePercent ?: 0).coerceIn(0, 100) / 100f
+    val animatedFill by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = targetFill,
+        animationSpec = tween(durationMillis = 680),
+        label = "batteryChargeFill"
+    )
     val animation = rememberInfiniteTransition(label = "batteryEnergy")
     val pulse by animation.animateFloat(
         initialValue = 0.42f,
@@ -467,15 +500,15 @@ private fun AnimatedBatteryCore(
             style = Stroke(width = stroke * 2f)
         )
 
-        // Battery shell and terminal
+        // Battery shell
         drawRoundRect(
-            color = tint.copy(alpha = 0.10f),
+            color = tint.copy(alpha = 0.08f),
             topLeft = Offset(left, top),
             size = Size(bodyWidth, bodyHeight),
             cornerRadius = radius
         )
         drawRoundRect(
-            color = tint.copy(alpha = 0.82f),
+            color = tint.copy(alpha = 0.86f),
             topLeft = Offset(left, top),
             size = Size(bodyWidth, bodyHeight),
             cornerRadius = radius,
@@ -488,33 +521,47 @@ private fun AnimatedBatteryCore(
             cornerRadius = CornerRadius(stroke, stroke)
         )
 
-        // Four animated energy cells. This is a visual animation, not a charge estimate.
+        // Interior track and voltage-derived fill; the animated width follows the displayed estimate.
         val innerLeft = left + stroke * 2.0f
         val innerTop = top + stroke * 1.7f
         val innerWidth = bodyWidth - stroke * 4.0f
         val innerHeight = bodyHeight - stroke * 3.4f
         val gap = stroke * 0.85f
         val cellWidth = (innerWidth - gap * 3f) / 4f
-        val brightCell = (sweep * 4f).toInt().coerceIn(0, 3)
 
-        for (index in 0..3) {
-            val cellAlpha = if (active) {
-                if (index == brightCell) 0.52f + pulse * 0.45f else 0.38f + pulse * 0.10f
-            } else {
-                0.20f
-            }
+        drawRoundRect(
+            color = tint.copy(alpha = 0.13f),
+            topLeft = Offset(innerLeft, innerTop),
+            size = Size(innerWidth, innerHeight),
+            cornerRadius = CornerRadius(stroke, stroke)
+        )
+        val fillWidth = innerWidth * animatedFill
+        if (fillWidth > 0.5f) {
             drawRoundRect(
-                color = tint.copy(alpha = cellAlpha),
-                topLeft = Offset(innerLeft + index * (cellWidth + gap), innerTop),
-                size = Size(cellWidth, innerHeight),
+                brush = Brush.horizontalGradient(
+                    colors = listOf(tint.copy(alpha = 0.72f), tint, Color(0xFFD9FEFF))
+                ),
+                topLeft = Offset(innerLeft, innerTop),
+                size = Size(fillWidth, innerHeight),
                 cornerRadius = CornerRadius(stroke, stroke)
             )
         }
 
-        if (active) {
-            val scanX = innerLeft + sweep * (innerWidth - stroke)
+        // Thin separators make the fill level easy to read at a glance.
+        for (index in 1..3) {
+            val x = innerLeft + index * cellWidth + (index - 0.5f) * gap
             drawLine(
-                color = Color.White.copy(alpha = 0.78f * pulse),
+                color = Color(0xFF081522).copy(alpha = 0.72f),
+                start = Offset(x, innerTop),
+                end = Offset(x, innerTop + innerHeight),
+                strokeWidth = stroke * 0.72f
+            )
+        }
+
+        if (active && fillWidth > stroke) {
+            val scanX = innerLeft + sweep * fillWidth
+            drawLine(
+                color = Color.White.copy(alpha = 0.75f * pulse),
                 start = Offset(scanX, innerTop - stroke * 0.3f),
                 end = Offset(scanX, innerTop + innerHeight + stroke * 0.3f),
                 strokeWidth = stroke * 0.85f,
