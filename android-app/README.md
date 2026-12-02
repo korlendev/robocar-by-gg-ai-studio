@@ -1,7 +1,7 @@
 # ROBOCAR Controller — P6 Native Android
 
 Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 build.
-Current version: **0.7.5**.
+Current version: **0.7.6**.
 
 ## Active protocol
 
@@ -12,7 +12,7 @@ Current version: **0.7.5**.
 - **Command pacing:** one conflated latest-value writer sends at most one frame per 100 ms half-duplex wire interval. Live drive commands take priority over routine PING and battery telemetry. Queue-priority state is synchronized with enqueue/clear operations; all real frames remain printable-ASCII and are encoded as US-ASCII.
 - **Error handling:** a protocol error, watchdog trip or missed heartbeat locks drive input, clears pending movement and requests STOP. Manual emergency STOP remains latched until the operator explicitly resets it while P6 is READY.
 - **Input queue:** Split-pad press/release edges are preserved in FIFO order; split-stick samples are rate-limited to the wire cadence before enqueue. Background telemetry yields while drive commands are pending, and frames from an old connection generation are discarded. Invalid-byte diagnostics also record the most recent drive target and its age.
-- **Battery voltage:** firmware advertises `voltage` by default, and the app requests a sample every two seconds and displays the returned `rb2,voltage,mV`. A0 uses the recorded 4.95 kΩ / 4.97 kΩ divider values and a nominal 5.00 V ADC reference. The dashboard displays voltage plus a clearly labelled approximate 2S Li-ion percentage derived from a typical resting-voltage curve; load sag and ADC-reference error can shift the estimate.
+- **Battery voltage:** firmware advertises `voltage` by default, and the app requests a sample every second and displays the returned `rb2,voltage,mV`. A0 uses the recorded 4.95 kΩ / 4.97 kΩ divider values and a nominal 5.00 V ADC reference. The dashboard displays voltage plus a clearly labelled approximate 2S Li-ion percentage derived from a typical resting-voltage curve; load sag and ADC-reference error can shift the estimate.
 - **Buzzer:** the dashboard horn button is enabled only when P6 firmware advertises the optional `buzzer` capability. Firmware has distinct connect/disconnect/emergency/watchdog patterns; the capability is disabled by default until the exact recovered part and driver are verified.
 - **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. Voltage and an approximate 2S Li-ion percentage are shown only after real firmware telemetry is received; no current/RPM telemetry is fabricated.
 
