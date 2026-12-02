@@ -30,6 +30,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import com.robocar.controller.protocol.V2FrameWritePacer
+import com.robocar.controller.protocol.V2DriveCommandRateLimiter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -100,7 +101,10 @@ class RobocarViewModel(
     private val transportWriteMutex = Mutex()
     private val v2Codec = RobocarV2ProtocolCodec()
     private val v2FrameWritePacer = V2FrameWritePacer()
-    private val latestDriveCommands = Channel<PendingDriveCommand>(Channel.CONFLATED)
+    // Split-pad taps are discrete press/release edges and must remain ordered.
+    // Stick samples are rate-limited before entering this FIFO queue.
+    private val latestDriveCommands = Channel<PendingDriveCommand>(Channel.UNLIMITED)
+    private val driveInputRateLimiter = V2DriveCommandRateLimiter()
     private val driveQueueLock = Any()
     @Volatile private var connectionGeneration = 0L
     @Volatile private var driveGeneration = 0L
@@ -532,7 +536,8 @@ class RobocarViewModel(
                 }
             } else if (_uiState.value.isProtocolReady && cmd != current.command) {
                 enqueueDriveCommand(
-                    PendingDriveCommand(cmd, connectionGeneration, driveGeneration)
+                    PendingDriveCommand(cmd, connectionGeneration, driveGeneration),
+                    preserveTransitions = current.controlMode == ControlMode.SPLIT_PADS
                 )
             }
         } else if (transport.isMock && cmd != lastLoggedCommand) {
@@ -868,8 +873,18 @@ class RobocarViewModel(
         }
     }
 
-    private fun enqueueDriveCommand(command: PendingDriveCommand) {
+    private fun enqueueDriveCommand(
+        command: PendingDriveCommand,
+        preserveTransitions: Boolean
+    ) {
         synchronized(driveQueueLock) {
+            if (!preserveTransitions && !driveInputRateLimiter.shouldSend(
+                    command.command,
+                    System.nanoTime() / 1_000_000L
+                )
+            ) {
+                return
+            }
             driveCommandPending = true
             latestDriveCommands.trySend(command)
         }
@@ -877,7 +892,10 @@ class RobocarViewModel(
 
     private fun clearPendingDriveCommands() {
         synchronized(driveQueueLock) {
-            latestDriveCommands.tryReceive().getOrNull()
+            while (latestDriveCommands.tryReceive().isSuccess) {
+                // Drain every queued press/release edge before clearing the session.
+            }
+            driveInputRateLimiter.reset()
             driveCommandPending = false
         }
     }
@@ -888,11 +906,6 @@ class RobocarViewModel(
             driveCommandPending = !latestDriveCommands.isEmpty
         }
     }
-
-    private fun takeNewestQueuedDriveCommand(): PendingDriveCommand? =
-        synchronized(driveQueueLock) {
-            latestDriveCommands.tryReceive().getOrNull()
-        }
 
     private fun canAdjustLiveSpeed(): Boolean = true
 
@@ -1209,7 +1222,6 @@ class RobocarViewModel(
                     return@withLock null
                 }
 
-                takeNewestQueuedDriveCommand()?.let { pending = it }
                 if (!isCurrent(pending)) {
                     invalidated = true
                     return@withLock null
