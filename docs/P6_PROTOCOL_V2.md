@@ -26,7 +26,8 @@ alphabet.
 | Host → MCU | `rb2,hello,2` | Negotiate protocol version 2 |
 | MCU → Host | `rb2,ready,ROBOCAR-UNO,2` | Firmware accepted session without optional commands |
 | MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye` | Firmware supports graceful disarm on app disconnect |
-| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer+bye` | Firmware supports buzzer and graceful disconnect |\n| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye+voltage` | Firmware supports voltage telemetry and graceful disconnect |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer+bye` | Firmware supports buzzer and graceful disconnect | 
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye+voltage` | Firmware supports voltage telemetry and graceful disconnect |
 | Host → MCU | `rb2,cmd,seq,left,right` | Signed channel requests, each -255…255 |
 | MCU → Host | `rb2,ack,seq` | Command sequence accepted |
 | Host → MCU | `rb2,ping,seq` | Keepalive |
@@ -60,9 +61,9 @@ The Android implementation sends PING approximately every 350 ms after READY
 and requests battery voltage once per second when the firmware advertises that
 capability. A single conflated writer keeps only the newest pending
 throttle/steering mix. Rapid UI samples replace stale pending commands instead
-of spawning a queue of Bluetooth writes. The shared writer keeps a 70 ms minimum
-quiet interval between all host frames, reducing the previous 100 ms control
-wait while preserving a half-duplex margin for the 9600-baud SoftwareSerial reply. The transport rejects anything other than one printable-ASCII
+of spawning a queue of Bluetooth writes. The shared writer keeps a 100 ms minimum
+quiet interval between all host frames, preserving a conservative half-duplex
+margin for the 9600-baud SoftwareSerial reply. The transport rejects anything other than one printable-ASCII
 P6 line and writes US-ASCII bytes only.
 
 Each command carries the connection generation it was created in. Reconnects,
