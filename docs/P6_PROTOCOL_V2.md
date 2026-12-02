@@ -85,12 +85,17 @@ on the low side, with a nominal 5,000 mV ADC reference. At an 8,400 mV battery
 input, the expected ADC input is approximately 4,208 mV and the ideal divider
 scale factor is 1.99598.
 
-**Voltage telemetry remains disabled by default** with
-\`ROBOCAR_VOLTAGE_DIVIDER_ENABLED 0\`. Enable it only after an experienced
-adult has verified the battery's actual maximum voltage, divider, common
-reference, and the UNO's measured ADC supply/reference. The app displays only
-the firmware-reported voltage; it does not invent a percentage or battery
-chemistry estimate.
+**Voltage telemetry is enabled by default** with
+\`ROBOCAR_VOLTAGE_DIVIDER_ENABLED 1\`. The firmware advertises the `voltage`
+capability in READY, and the Android app polls once per second and displays the
+reported voltage. The divider constants are 4,950 ohms (high side) and 4,970
+ohms (low side), with `BATTERY_ADC_REFERENCE_MV` currently set to a nominal
+5,000 mV. At 8,400 mV pack input, the expected A0 input is approximately
+4,208 mV. The displayed reading is an estimate until the UNO's actual AVcc /
+ADC reference is measured and that constant is calibrated. The app displays
+only firmware-reported voltage; it does not invent a percentage or battery
+chemistry estimate. To compile a firmware image with voltage polling disabled,
+set `ROBOCAR_VOLTAGE_DIVIDER_ENABLED=0`.
 
 ## Buzzer capability
 
