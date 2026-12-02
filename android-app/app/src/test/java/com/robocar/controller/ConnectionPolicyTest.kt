@@ -35,7 +35,7 @@ class ConnectionPolicyTest {
     }
 
     @Test
-    fun onlyTheCurrentlyConnectedDeviceGetsDisconnectAction() {
+    fun activeDeviceGetsDisconnectActionOrConnectCancellationAction() {
         assertTrue(
             ConnectionPolicy.isCurrentDevice(
                 ConnectionState.CONNECTED,
@@ -50,7 +50,7 @@ class ConnectionPolicyTest {
                 "AA:BB:CC:DD:EE:FF"
             )
         )
-        assertFalse(
+        assertTrue(
             ConnectionPolicy.isCurrentDevice(
                 ConnectionState.CONNECTING,
                 "00:11:22:33:44:55",
