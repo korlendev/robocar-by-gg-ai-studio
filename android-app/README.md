@@ -1,7 +1,7 @@
 # ROBOCAR Controller — P6 Native Android
 
 Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 build.
-Current version: **0.7.3**.
+Current version: **0.7.4**.
 
 ## Active protocol
 
@@ -12,7 +12,7 @@ Current version: **0.7.3**.
 - **Command pacing:** one conflated latest-value writer sends at most one frame per 100 ms half-duplex wire interval; old joystick/pad samples are replaced instead of accumulating. All real frames are validated as one printable-ASCII line and encoded as US-ASCII.
 - **Error handling:** a protocol error, watchdog trip or missed heartbeat locks drive input, clears pending movement and requests STOP. Manual emergency STOP remains latched until the operator explicitly resets it while P6 is READY.
 - **Input queue:** rapid steering/throttle updates are conflated so only the latest pending drive command is written; frames from an old connection generation are discarded.
-- **Battery voltage:** firmware advertises `voltage` by default, and the app requests a sample once per second and displays the returned `rb2,voltage,mV`. A0 uses the measured 4.95 kΩ / 4.97 kΩ divider values and a nominal 5.00 V ADC reference; the displayed value remains an estimate until the actual ADC reference is calibrated.
+- **Battery voltage:** firmware advertises `voltage` by default, and the app requests a sample every two seconds and displays the returned `rb2,voltage,mV`. A0 uses the measured 4.95 kΩ / 4.97 kΩ divider values and a nominal 5.00 V ADC reference; the displayed value remains an estimate until the actual ADC reference is calibrated.
 - **Buzzer:** the dashboard horn button is enabled only when P6 firmware advertises the optional `buzzer` capability. Firmware has distinct connect/disconnect/emergency/watchdog patterns; the capability is disabled by default until the exact recovered part and driver are verified.
 - **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. Voltage is shown only after real firmware telemetry is received; no current/RPM telemetry is fabricated.
 
