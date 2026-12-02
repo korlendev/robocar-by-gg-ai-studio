@@ -105,6 +105,8 @@ class RobocarViewModel(
     @Volatile private var connectionGeneration = 0L
     @Volatile private var driveGeneration = 0L
     @Volatile private var driveCommandPending = false
+    @Volatile private var lastP6DriveCommand = DifferentialCommand(0, 0)
+    @Volatile private var lastP6DriveSentAtMs = 0L
     private var driveWriterJob: Job? = null
     private var hornPulseJob: Job? = null
     private var heartbeatJob: Job? = null
@@ -371,10 +373,20 @@ class RobocarViewModel(
                     driveGeneration += 1L
                     clearPendingDriveCommands()
                     hornPulseJob?.cancel()
+                    val driveAgeMs = if (lastP6DriveSentAtMs > 0L) {
+                        (System.currentTimeMillis() - lastP6DriveSentAtMs).coerceAtLeast(0L)
+                    } else {
+                        -1L
+                    }
+                    val driveContext = if (driveAgeMs >= 0L) {
+                        "Last drive target L:${lastP6DriveCommand.left} R:${lastP6DriveCommand.right} was sent ${driveAgeMs} ms before this error."
+                    } else {
+                        "No live drive frame has been recorded in this connection yet."
+                    }
                     appendLog(
                         LogCategory.ERROR,
                         "P6 firmware rejected a frame: ${message.code}",
-                        "Received: ${line.trim()}. App locked drive commands and requested STOP; Bluetooth socket remains open."
+                        "Received: ${line.trim()}. $driveContext Android validates outbound P6 frames as printable ASCII and writes US-ASCII. App locked drive commands and requested STOP."
                     )
                     requestV2Stop("protocol error ${message.code}")
                 }
@@ -1205,6 +1217,8 @@ class RobocarViewModel(
 
                 val frame = v2Codec.encode(OutboundIntent.Drive(nextSeq(), pending.command))
                 transport.send(frame)
+                lastP6DriveCommand = pending.command
+                lastP6DriveSentAtMs = System.currentTimeMillis()
                 v2FrameWritePacer.markSent(System.nanoTime() / 1_000_000L)
                 frame
             }
