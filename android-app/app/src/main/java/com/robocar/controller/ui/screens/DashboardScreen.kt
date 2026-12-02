@@ -114,6 +114,14 @@ fun DashboardScreen(
                     .weight(1.10f)
             )
 
+            BatteryVoltageIndicator(
+                isVi = isVi,
+                isMockMode = state.isMockMode,
+                isSupported = state.isBatteryVoltageSupported,
+                millivolts = state.batteryVoltageMv,
+                modifier = Modifier.fillMaxWidth()
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -314,5 +322,49 @@ private fun BeveledEmergencyStopButton(
                 )
             }
         }
+    }
+}
+
+
+@Composable
+private fun BatteryVoltageIndicator(
+    isVi: Boolean,
+    isMockMode: Boolean,
+    isSupported: Boolean,
+    millivolts: Int?,
+    modifier: Modifier = Modifier
+) {
+    val valueText = when {
+        isMockMode -> if (isVi) "MÔ PHỎNG" else "DEMO"
+        !isSupported -> if (isVi) "CHƯA BẬT" else "DISABLED"
+        millivolts == null -> if (isVi) "ĐANG ĐỌC..." else "WAITING..."
+        else -> {
+            val centivolts = (millivolts + 5) / 10
+            (centivolts / 100).toString() + "." +
+                (centivolts % 100).toString().padStart(2, '0') + " V"
+        }
+    }
+    val accent = if (isSupported && !isMockMode) Color(0xFF67E8F9) else Color(0xFFF59E0B)
+    Row(
+        modifier = modifier.height(24.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF0B1422))
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = if (isVi) "ĐIỆN ÁP PIN" else "BATTERY VOLTAGE",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF94A3B8)
+        )
+        Text(
+            text = valueText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = accent
+        )
     }
 }
