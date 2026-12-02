@@ -9,11 +9,11 @@ import org.junit.Test
 class V2DriveCommandRateLimiterTest {
 
     @Test
-    fun sendsFirstCommandImmediatelyAndUsesThe70msSampleInterval() {
+    fun sendsFirstCommandImmediatelyAndUsesThe100msSampleInterval() {
         val limiter = V2DriveCommandRateLimiter()
         assertTrue(limiter.shouldSend(DifferentialCommand(100, 100), 1_000L))
         assertFalse(limiter.shouldSend(DifferentialCommand(140, 140), 1_050L))
-        assertTrue(limiter.shouldSend(DifferentialCommand(140, 140), 1_070L))
+        assertTrue(limiter.shouldSend(DifferentialCommand(140, 140), 1_100L))
     }
 
     @Test
@@ -29,7 +29,7 @@ class V2DriveCommandRateLimiterTest {
         val limiter = V2DriveCommandRateLimiter()
         assertTrue(limiter.shouldSend(DifferentialCommand(80, 80), 2_000L))
         assertFalse(limiter.shouldSend(DifferentialCommand(90, 90), 2_050L))
-        assertTrue(limiter.shouldSend(DifferentialCommand(90, 90), 2_070L))
+        assertTrue(limiter.shouldSend(DifferentialCommand(90, 90), 2_100L))
     }
 
     @Test
