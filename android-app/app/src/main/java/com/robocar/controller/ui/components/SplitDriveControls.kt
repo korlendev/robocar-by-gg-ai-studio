@@ -300,6 +300,7 @@ private fun VerticalThrottleStick(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
                         val knobHalfPx = 22.dp.toPx()
                         val halfTravel = ((size.height / 2f) - knobHalfPx).coerceAtLeast(16f)
                         fun dispatch(posY: Float) {
@@ -413,6 +414,7 @@ private fun HorizontalSteeringStick(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
                         val knobHalfPx = 22.dp.toPx()
                         val halfTravel = ((size.width / 2f) - knobHalfPx).coerceAtLeast(16f)
                         fun dispatch(posX: Float) {
@@ -535,6 +537,7 @@ private fun TactileDrivePad(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
                     onPress()
                     try {
                         while (true) {
