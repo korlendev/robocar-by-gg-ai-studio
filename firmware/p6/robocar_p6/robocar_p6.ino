@@ -30,7 +30,7 @@ const uint16_t BATTERY_ADC_REFERENCE_MV = 5000;
 const uint8_t BUZZER_PIN = 11; // ATmega328P OC2A / Timer2 hardware output
 const uint8_t BUZZER_TIMER2_TOP = 103; // ~2.4 kHz at 16 MHz / 32
 
-const uint32_t WATCHDOG_TIMEOUT_MS = 1250;
+const uint32_t WATCHDOG_TIMEOUT_MS = 850;
 const uint8_t ULTRASONIC_TRIG_PIN = 12;
 const uint8_t ULTRASONIC_ECHO_PIN = 2;
 const uint16_t OBSTACLE_STOP_DISTANCE_CM = 25;
