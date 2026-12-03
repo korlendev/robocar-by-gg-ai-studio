@@ -308,12 +308,16 @@ void publishUltrasonicMeasurement(uint16_t centimeters, bool valid) {
   ultrasonicDistanceCm = centimeters;
   lastDistanceAtMs = millis();
   if (centimeters <= OBSTACLE_STOP_DISTANCE_CM) {
-    obstacleStopLatched = true;
-    // Cancel the current movement target. Clearing the obstacle does not
-    // resume it; the operator must issue a fresh drive command.
-    requestedLeft = 0;
-    requestedRight = 0;
-    updateDriveOutputs();
+    if (!obstacleStopLatched) {
+      obstacleStopLatched = true;
+      // Cancel a current forward target only once. Reverse remains available
+      // while the obstacle latch is active; clearing it never resumes motion.
+      if (requestedLeft > 0 || requestedRight > 0) {
+        requestedLeft = 0;
+        requestedRight = 0;
+        updateDriveOutputs();
+      }
+    }
   } else if (centimeters >= OBSTACLE_RELEASE_DISTANCE_CM) {
     obstacleStopLatched = false;
   }
