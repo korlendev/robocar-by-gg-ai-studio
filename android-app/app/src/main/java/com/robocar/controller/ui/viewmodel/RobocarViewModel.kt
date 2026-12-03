@@ -468,7 +468,7 @@ class RobocarViewModel(
         dispatchDrive(DriveMixer.directionToVector(direction), direction)
     }
 
-    fun setJoystickVector(vector: DriveVector) {
+    fun setDriveVector(vector: DriveVector) {
         dispatchDrive(vector, DpadDirection.IDLE)
     }
 
