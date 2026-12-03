@@ -46,10 +46,8 @@ import androidx.compose.ui.unit.sp
 import com.robocar.controller.RobocarRoute
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ConnectionState
-import com.robocar.controller.domain.model.ControlMode
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BgCanvas
-import com.robocar.controller.ui.theme.BorderSlate
 import com.robocar.controller.ui.theme.SafetyCrimson
 import com.robocar.controller.ui.theme.StatusAmber
 import com.robocar.controller.ui.theme.StatusEmerald
@@ -60,7 +58,6 @@ fun RobocarTopBar(
     state: RobocarUiState,
     activeRoute: RobocarRoute,
     onSelectRoute: (RobocarRoute) -> Unit,
-    onSelectControlMode: (ControlMode) -> Unit,
     onOpenBluetooth: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -156,36 +153,12 @@ fun RobocarTopBar(
                     }
                 }
 
-                // Right: Mode Segmented Toggle (on Control) + Logs pill + BT Status LED + Device Button
+                // Right: Bluetooth status and device button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 3.dp else 5.dp)
                 ) {
-                    if (activeRoute == RobocarRoute.CONTROL && !isCompactWidth) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF070A10),
-                            border = BorderStroke(1.dp, BorderSlate)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ModeSegmentButton(
-                                    label = if (isVi) "Nút tách đôi" else "Split Pads",
-                                    selected = state.controlMode == ControlMode.SPLIT_PADS,
-                                    isCompact = isCompactWidth,
-                                    onClick = { onSelectControlMode(ControlMode.SPLIT_PADS) }
-                                )
-                                ModeSegmentButton(
-                                    label = if (isVi) "Cần gạt đôi" else "Split Sticks",
-                                    selected = state.controlMode == ControlMode.SPLIT_STICKS,
-                                    isCompact = isCompactWidth,
-                                    onClick = { onSelectControlMode(ControlMode.SPLIT_STICKS) }
-                                )
-                            }
-                        }
-                    }
+
 
                 // Red/Green Bluetooth Status LED Pill (Explicitly labeled MOCK in Mock Mode)
                 val ledColor = when {
@@ -297,39 +270,7 @@ fun RobocarTopBar(
                     )
                 }
 
-                if (activeRoute == RobocarRoute.CONTROL) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF070A10),
-                            border = BorderStroke(1.dp, BorderSlate)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ModeSegmentButton(
-                                    label = if (isVi) "Nút tách đôi" else "Split Pads",
-                                    selected = state.controlMode == ControlMode.SPLIT_PADS,
-                                    isCompact = true,
-                                    onClick = { onSelectControlMode(ControlMode.SPLIT_PADS) }
-                                )
-                                ModeSegmentButton(
-                                    label = if (isVi) "Cần gạt đôi" else "Split Sticks",
-                                    selected = state.controlMode == ControlMode.SPLIT_STICKS,
-                                    isCompact = true,
-                                    onClick = { onSelectControlMode(ControlMode.SPLIT_STICKS) }
-                                )
-                            }
-                        }
-                    }
-                }
+
             }
         }
         Box(
@@ -374,30 +315,4 @@ private fun TopNavTab(
     }
 }
 
-@Composable
-private fun ModeSegmentButton(
-    label: String,
-    selected: Boolean,
-    isCompact: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = if (selected) AccentCyan else Color.Transparent,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Text(
-            text = label,
-            fontSize = if (isCompact) 9.sp else 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) Color(0xFF06080D) else Color(0xFF94A3B8),
-            maxLines = 1,
-            modifier = Modifier.padding(
-                horizontal = if (isCompact) 4.dp else 6.dp,
-                vertical = 3.dp
-            )
-        )
-    }
-}
+
