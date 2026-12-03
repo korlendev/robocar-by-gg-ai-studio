@@ -20,6 +20,7 @@ class RobocarV2ProtocolCodec {
         }
         is OutboundIntent.Ping -> "rb2,ping,${intent.seq.coerceIn(1, 65535)}\n"
         is OutboundIntent.VoltageRequest -> "rb2,voltage\n"
+        is OutboundIntent.DistanceRequest -> "rb2,distance\n"
         is OutboundIntent.Horn -> "rb2,horn,${if (intent.enabled) "on" else "off"}\n"
         is OutboundIntent.Stop -> "rb2,stop\n"
         is OutboundIntent.AlertStop -> "rb2,stop,alert\n"
@@ -75,6 +76,20 @@ class RobocarV2ProtocolCodec {
                     InboundMessage.Error("MALFORMED_VOLTAGE")
                 } else {
                     InboundMessage.Voltage(millivolts)
+                }
+            }
+            "distance" -> {
+                val rawCentimeters = parts.getOrNull(2)?.toIntOrNull()
+                val blocked = parts.getOrNull(3)
+                if (parts.size != 4 || rawCentimeters == null ||
+                    rawCentimeters !in 0..400 || blocked !in setOf("0", "1")
+                ) {
+                    InboundMessage.Error("MALFORMED_DISTANCE")
+                } else {
+                    InboundMessage.Distance(
+                        centimeters = rawCentimeters.takeIf { it >= 2 },
+                        obstacleDetected = blocked == "1"
+                    )
                 }
             }
             "status" -> {
