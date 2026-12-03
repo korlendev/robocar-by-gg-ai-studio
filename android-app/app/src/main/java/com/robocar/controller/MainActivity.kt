@@ -143,7 +143,6 @@ private fun RobocarAppShell(
                 state = state,
                 activeRoute = route,
                 onSelectRoute = { route = it },
-                onSelectControlMode = viewModel::selectControlMode,
                 onOpenBluetooth = openBluetoothDialog
             )
         }
@@ -161,8 +160,7 @@ private fun RobocarAppShell(
                 RobocarRoute.CONTROL -> DashboardScreen(
                     state = state,
                     modifier = contentModifier,
-                    onThrottleChange = viewModel::setThrottleAxis,
-                    onSteeringChange = viewModel::setSteeringAxis,
+                    onDriveChange = viewModel::setJoystickVector,
                     onSelectGear = viewModel::selectGear,
                     onEmergencyStop = viewModel::triggerEmergencyStop,
                     onHorn = viewModel::triggerHorn
@@ -176,7 +174,6 @@ private fun RobocarAppShell(
                     state = state,
                     modifier = contentModifier,
                     onLanguageChange = viewModel::updateLanguage,
-                    onDefaultModeChange = viewModel::updateDefaultControlMode,
                     onTrimChange = viewModel::updateTrimOffset,
                     onReset = viewModel::resetSettings
                 )
