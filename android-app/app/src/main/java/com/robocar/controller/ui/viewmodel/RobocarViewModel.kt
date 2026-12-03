@@ -10,7 +10,6 @@ import com.robocar.controller.domain.drive.DriveMixer
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.BluetoothDeviceInfo
 import com.robocar.controller.domain.model.ConnectionState
-import com.robocar.controller.domain.model.ControlMode
 import com.robocar.controller.domain.model.DiagnosticMetrics
 import com.robocar.controller.domain.model.DifferentialCommand
 import com.robocar.controller.domain.model.DpadDirection
@@ -30,7 +29,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import com.robocar.controller.protocol.V2FrameWritePacer
-import com.robocar.controller.protocol.V2DriveCommandRateLimiter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -51,7 +49,6 @@ data class RobocarUiState(
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val connectedDevice: BluetoothDeviceInfo? = null,
     val pairedDevices: List<BluetoothDeviceInfo> = emptyList(),
-    val controlMode: ControlMode = ControlMode.SPLIT_PADS,
     val activeDirection: DpadDirection = DpadDirection.IDLE,
     val driveVector: DriveVector = DriveVector(),
     val command: DifferentialCommand = DifferentialCommand(0, 0),
@@ -101,10 +98,8 @@ class RobocarViewModel(
     private val transportWriteMutex = Mutex()
     private val v2Codec = RobocarV2ProtocolCodec()
     private val v2FrameWritePacer = V2FrameWritePacer()
-    // Split-pad taps are discrete press/release edges and must remain ordered.
-    // Stick samples are rate-limited before entering this FIFO queue.
-    private val latestDriveCommands = Channel<PendingDriveCommand>(Channel.UNLIMITED)
-    private val driveInputRateLimiter = V2DriveCommandRateLimiter()
+    // Latest-value queue: newer movement or neutral release replaces stale unsent input.
+    private val latestDriveCommands = Channel<PendingDriveCommand>(Channel.CONFLATED)
     private val driveQueueLock = Any()
     @Volatile private var connectionGeneration = 0L
     @Volatile private var driveGeneration = 0L
@@ -457,9 +452,7 @@ class RobocarViewModel(
     }
 
 
-    fun selectControlMode(mode: ControlMode) {
-        _uiState.update { it.copy(controlMode = mode) }
-    }
+
 
     fun setThrottleAxis(throttleY: Float) {
         val currentVector = _uiState.value.driveVector
@@ -535,10 +528,7 @@ class RobocarViewModel(
                     )
                 }
             } else if (_uiState.value.isProtocolReady && cmd != current.command) {
-                enqueueDriveCommand(
-                    PendingDriveCommand(cmd, connectionGeneration, driveGeneration),
-                    preserveTransitions = current.controlMode == ControlMode.SPLIT_PADS
-                )
+                enqueueDriveCommand(cmd, connectionGeneration)
             }
         } else if (transport.isMock && cmd != lastLoggedCommand) {
             lastLoggedCommand = cmd
@@ -873,20 +863,14 @@ class RobocarViewModel(
         }
     }
 
-    private fun enqueueDriveCommand(
-        command: PendingDriveCommand,
-        preserveTransitions: Boolean
-    ) {
+    private fun enqueueDriveCommand(command: DifferentialCommand, connection: Long) {
         synchronized(driveQueueLock) {
-            if (!preserveTransitions && !driveInputRateLimiter.shouldSend(
-                    command.command,
-                    System.nanoTime() / 1_000_000L
-                )
-            ) {
-                return
-            }
+            // Invalidate any movement target already waiting for the UART write interval.
+            driveGeneration += 1L
+            latestDriveCommands.trySend(
+                PendingDriveCommand(command, connection, driveGeneration)
+            )
             driveCommandPending = true
-            latestDriveCommands.trySend(command)
         }
     }
 
@@ -895,7 +879,6 @@ class RobocarViewModel(
             while (latestDriveCommands.tryReceive().isSuccess) {
                 // Drain every queued press/release edge before clearing the session.
             }
-            driveInputRateLimiter.reset()
             driveCommandPending = false
         }
     }
@@ -1054,19 +1037,12 @@ class RobocarViewModel(
         }
     }
 
-    fun updateDefaultControlMode(mode: ControlMode) {
-        _uiState.update {
-            it.copy(
-                controlMode = mode,
-                settings = it.settings.copy(defaultControlMode = mode)
-            )
-        }
-    }
+
 
     fun resetSettings() {
         val defaults = DriveSettings()
         _uiState.update {
-            it.copy(controlMode = defaults.defaultControlMode, settings = defaults)
+            it.copy(settings = defaults)
         }
         appendLog(LogCategory.SAFETY, "Preferences reset to defaults")
     }
