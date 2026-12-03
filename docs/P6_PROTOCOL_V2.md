@@ -126,8 +126,9 @@ on/off oscillation. Turning the switch off clears the latch immediately, but
 still requires a new drive command; it never resumes a cancelled target.
 
 When the buzzer output is enabled in a reviewed hardware build, proximity
-beeps become faster as distance decreases: about 800 ms above 60 cm, 420 ms
-at 41–60 cm, 230 ms at 26–40 cm, and 140 ms at 25 cm or less. The current
+beeps become faster as distance decreases: about 800 ms at 61–100 cm, 420 ms
+at 41–60 cm, 230 ms at 26–40 cm, and 140 ms at 25 cm or less. No proximity
+beep is scheduled above 100 cm. The current
 repository keeps the buzzer output compile-time disabled until the sounder and
 driver are identified; the alert timing code is already included.
 
