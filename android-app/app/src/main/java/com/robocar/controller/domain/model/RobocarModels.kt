@@ -61,6 +61,7 @@ data class DriveSettings(
         SpeedProfile.SPORT to 100
     ),
     val trimOffset: Int = 0,
+    val obstacleSafetyEnabled: Boolean = false,
     val selectedDeviceAddress: String? = null
 )
 

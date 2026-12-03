@@ -8,6 +8,7 @@ sealed interface OutboundIntent {
     data class Ping(val seq: Int) : OutboundIntent
     data object VoltageRequest : OutboundIntent
     data object DistanceRequest : OutboundIntent
+    data class ObstacleSafety(val enabled: Boolean) : OutboundIntent
     data class Horn(val enabled: Boolean) : OutboundIntent
     data object Stop : OutboundIntent
     data object AlertStop : OutboundIntent
@@ -57,6 +58,7 @@ class SharedDraftProtocolCodec : ProtocolCodec {
         is OutboundIntent.Ping -> "PING,${intent.seq.coerceAtLeast(1)}\n"
         is OutboundIntent.VoltageRequest -> "VOLTAGE\n"
         is OutboundIntent.DistanceRequest -> "DISTANCE\n"
+        is OutboundIntent.ObstacleSafety -> "SAFETY,${if (intent.enabled) "ON" else "OFF"}\n"
         is OutboundIntent.Horn -> "HORN,${if (intent.enabled) "ON" else "OFF"}\n"
         is OutboundIntent.Disconnect -> "DISCONNECT\n"
         is OutboundIntent.Drive -> {

@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
+import com.robocar.controller.domain.model.ConnectionState
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BorderSlate
 import com.robocar.controller.ui.theme.SurfacePanel
@@ -55,6 +57,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onLanguageChange: (AppLanguage) -> Unit,
     onTrimChange: (Int) -> Unit,
+    onObstacleSafetyChange: (Boolean) -> Unit,
     onReset: () -> Unit
 ) {
     val isVi = state.settings.language == AppLanguage.VI
@@ -113,6 +116,12 @@ fun SettingsScreen(
                 )
             }
 
+            ObstacleSafetySettingsCard(
+                state = state,
+                isVi = isVi,
+                onEnabledChange = onObstacleSafetyChange,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -196,6 +205,72 @@ private fun LanguageSettingsCard(
             HorizontalDivider(color = BorderSlate.copy(alpha = 0.85f))
 
 
+        }
+    }
+}
+
+@Composable
+private fun ObstacleSafetySettingsCard(
+    state: RobocarUiState,
+    isVi: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val connected = state.connectionState == ConnectionState.CONNECTED
+    val canToggle = state.isMockMode || !connected || state.isObstacleSafetySupported
+    val description = when {
+        connected && !state.isObstacleSafetySupported ->
+            if (isVi) "Firmware đang kết nối chưa hỗ trợ chế độ khóa va chạm. Hãy cập nhật firmware P6." else "Connected firmware does not support the obstacle interlock. Update P6 firmware."
+        state.settings.obstacleSafetyEnabled && !state.isBuzzerSupported && !state.isMockMode ->
+            if (isVi) "Khóa tiến đang bật; phần còi sẽ hoạt động khi firmware và phần cứng còi được kích hoạt." else "Forward lock is enabled; audible alerts will work after buzzer hardware is enabled in firmware."
+        else ->
+            if (isVi) "Tắt: chỉ hiển thị khoảng cách. Bật: khóa tiến khi vật cản ≤25 cm và cảnh báo còi nhanh hơn khi càng gần." else "Off: distance display only. On: block forward at ≤25 cm and beep faster as an obstacle gets closer."
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfacePanel,
+        border = BorderStroke(1.dp, if (state.settings.obstacleSafetyEnabled) AccentCyan.copy(alpha = 0.55f) else BorderSlate.copy(alpha = 0.9f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = if (isVi) "Tự động khóa cảm biến va chạm" else "Automatic obstacle interlock",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFF8FAFC)
+                )
+                Text(
+                    text = description,
+                    fontSize = 11.sp,
+                    color = if (connected && !state.isObstacleSafetySupported) Color(0xFFFBBF24) else Color(0xFF94A3B8)
+                )
+                Text(
+                    text = if (state.settings.obstacleSafetyEnabled) {
+                        if (isVi) "ĐANG BẬT" else "ENABLED"
+                    } else {
+                        if (isVi) "ĐANG TẮT · MẶC ĐỊNH" else "OFF · DEFAULT"
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (state.settings.obstacleSafetyEnabled) AccentCyan else Color(0xFF94A3B8)
+                )
+            }
+            Switch(
+                checked = state.settings.obstacleSafetyEnabled,
+                onCheckedChange = onEnabledChange,
+                enabled = canToggle
+            )
         }
     }
 }

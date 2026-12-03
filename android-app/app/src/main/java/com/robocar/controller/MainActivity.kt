@@ -176,6 +176,7 @@ private fun RobocarAppShell(
                     modifier = contentModifier,
                     onLanguageChange = viewModel::updateLanguage,
                     onTrimChange = viewModel::updateTrimOffset,
+                    onObstacleSafetyChange = viewModel::setObstacleSafetyEnabled,
                     onReset = viewModel::resetSettings
                 )
             }

@@ -51,8 +51,10 @@ uint32_t ultrasonicPhaseAtUs = 0;
 uint32_t ultrasonicEchoStartUs = 0;
 uint32_t lastUltrasonicTriggerAtMs = 0;
 uint32_t lastDistanceAtMs = 0;
+uint32_t nextObstacleWarningAtMs = 0;
 uint16_t ultrasonicDistanceCm = 0;
 bool ultrasonicDistanceValid = false;
+bool obstacleSafetyEnabled = false;
 bool obstacleStopLatched = false;
 int16_t requestedLeft = 0;
 int16_t requestedRight = 0;
@@ -78,6 +80,7 @@ const BeepNote CONNECTED_BEEP[] = { { 90, 0 } };
 const BeepNote DISCONNECTED_BEEP[] = { { 100, 65 }, { 170, 0 } };
 const BeepNote LINK_LOST_BEEP[] = { { 180, 80 }, { 260, 0 } };
 const BeepNote ERROR_BEEP[] = { { 65, 65 }, { 65, 65 }, { 140, 0 } };
+BeepNote OBSTACLE_WARNING_BEEP = { 60, 0 };
 
 const BeepNote* activeBeepPattern = NULL;
 uint8_t activeBeepCount = 0;
@@ -158,26 +161,50 @@ void setHorn(bool enabled) {
 }
 
 void updateBuzzer() {
-  if (hornActive || activeBeepPattern == NULL) return;
+  if (hornActive) return;
   const uint32_t now = millis();
 
-  if (beepTonePlaying && (int32_t)(now - currentBeepOffAt) >= 0) {
-    stopBuzzerWave();
-    beepTonePlaying = false;
-  }
+  // Event tones (connect/disconnect/error) take priority over proximity alerts.
+  if (activeBeepPattern != NULL) {
+    if (beepTonePlaying && (int32_t)(now - currentBeepOffAt) >= 0) {
+      stopBuzzerWave();
+      beepTonePlaying = false;
+    }
 
-  if (beepTonePlaying || (int32_t)(now - nextBeepAt) < 0) return;
-  if (activeBeepIndex >= activeBeepCount) {
-    activeBeepPattern = NULL;
-    activeBeepCount = 0;
+    if (beepTonePlaying || (int32_t)(now - nextBeepAt) < 0) return;
+    if (activeBeepIndex >= activeBeepCount) {
+      activeBeepPattern = NULL;
+      activeBeepCount = 0;
+      return;
+    }
+
+    const BeepNote note = activeBeepPattern[activeBeepIndex++];
+    startBuzzerWave();
+    beepTonePlaying = true;
+    currentBeepOffAt = now + note.durationMs;
+    nextBeepAt = currentBeepOffAt + note.gapMs;
     return;
   }
 
-  const BeepNote note = activeBeepPattern[activeBeepIndex++];
-  startBuzzerWave();
-  beepTonePlaying = true;
-  currentBeepOffAt = now + note.durationMs;
-  nextBeepAt = currentBeepOffAt + note.gapMs;
+  const bool distanceFresh = ultrasonicDistanceValid &&
+      (uint32_t)(now - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
+  if (!obstacleSafetyEnabled || !distanceFresh || ultrasonicDistanceCm > 100) {
+    nextObstacleWarningAtMs = 0;
+    return;
+  }
+
+  uint16_t intervalMs = 800;
+  if (ultrasonicDistanceCm <= OBSTACLE_STOP_DISTANCE_CM) intervalMs = 140;
+  else if (ultrasonicDistanceCm <= 40) intervalMs = 230;
+  else if (ultrasonicDistanceCm <= 60) intervalMs = 420;
+
+  if (nextObstacleWarningAtMs == 0 || (int32_t)(now - nextObstacleWarningAtMs) >= 0) {
+    // This pattern is preconfigured now. Physical output remains compile-time
+    // disabled until the actual sounder and its driver are identified.
+    OBSTACLE_WARNING_BEEP = { 60, 0 };
+    startBeepPattern(&OBSTACLE_WARNING_BEEP, 1);
+    nextObstacleWarningAtMs = now + intervalMs;
+  }
 }
 
 void stopMotors() {
@@ -238,7 +265,7 @@ void applyDrive(int16_t left, int16_t right) {
 }
 
 void sendReady() {
-  HC05.print(F("rb2,ready,ROBOCAR-UNO,2,bye+distance"));
+  HC05.print(F("rb2,ready,ROBOCAR-UNO,2,bye+distance+safety"));
 #if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
   HC05.print(F("+voltage"));
 #endif
@@ -301,26 +328,56 @@ void sendBatteryVoltageTelemetry() {
 }
 #endif
 
-void publishUltrasonicMeasurement(uint16_t centimeters, bool valid) {
-  ultrasonicDistanceValid = valid;
-  if (!valid) return;
+void updateObstacleInterlockFromDistance() {
+  if (!obstacleSafetyEnabled) {
+    obstacleStopLatched = false;
+    return;
+  }
 
-  ultrasonicDistanceCm = centimeters;
-  lastDistanceAtMs = millis();
-  if (centimeters <= OBSTACLE_STOP_DISTANCE_CM) {
+  const bool distanceFresh = ultrasonicDistanceValid &&
+      (uint32_t)(millis() - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
+  if (!distanceFresh) return;
+
+  if (ultrasonicDistanceCm <= OBSTACLE_STOP_DISTANCE_CM) {
     if (!obstacleStopLatched) {
       obstacleStopLatched = true;
-      // Cancel a current forward target only once. Reverse remains available
-      // while the obstacle latch is active; clearing it never resumes motion.
+      // Cancel a current forward target only once. Reverse remains available.
+      // Clearing/disabling the latch never resumes the cancelled motor target.
       if (requestedLeft > 0 || requestedRight > 0) {
         requestedLeft = 0;
         requestedRight = 0;
         updateDriveOutputs();
       }
     }
-  } else if (centimeters >= OBSTACLE_RELEASE_DISTANCE_CM) {
+  } else if (ultrasonicDistanceCm >= OBSTACLE_RELEASE_DISTANCE_CM) {
     obstacleStopLatched = false;
   }
+}
+
+void setObstacleSafetyEnabled(bool enabled) {
+  obstacleSafetyEnabled = enabled;
+  nextObstacleWarningAtMs = 0;
+  if (!enabled) {
+    obstacleStopLatched = false;
+    if (activeBeepPattern == &OBSTACLE_WARNING_BEEP) {
+      activeBeepPattern = NULL;
+      activeBeepCount = 0;
+      activeBeepIndex = 0;
+      beepTonePlaying = false;
+      stopBuzzerWave();
+    }
+    return;
+  }
+  updateObstacleInterlockFromDistance();
+}
+
+void publishUltrasonicMeasurement(uint16_t centimeters, bool valid) {
+  ultrasonicDistanceValid = valid;
+  if (!valid) return;
+
+  ultrasonicDistanceCm = centimeters;
+  lastDistanceAtMs = millis();
+  updateObstacleInterlockFromDistance();
 }
 
 void updateUltrasonicSensor() {
@@ -447,6 +504,7 @@ void processFrame(char* frame) {
     }
     sessionActive = true;
     lastHostFrameAt = millis();
+    setObstacleSafetyEnabled(false);
     setHorn(false);
     playConnectedBeep();
     sendReady();
@@ -473,6 +531,7 @@ void processFrame(char* frame) {
       return;
     }
     stopMotors();
+    setObstacleSafetyEnabled(false);
     setHorn(false);
     sessionActive = false;
     hasLastSequence = false;
@@ -493,6 +552,18 @@ void processFrame(char* frame) {
     }
     lastHostFrameAt = millis();
     sendDistanceTelemetry();
+    return;
+  }
+
+  if (strcmp(tokens[1], "safety") == 0) {
+    if (count != 3 ||
+        (strcmp(tokens[2], "on") != 0 && strcmp(tokens[2], "off") != 0)) {
+      sendError(F("MALFORMED_SAFETY"));
+      return;
+    }
+    lastHostFrameAt = millis();
+    setObstacleSafetyEnabled(strcmp(tokens[2], "on") == 0);
+    HC05.println(F("rb2,ack,0"));
     return;
   }
 
@@ -630,6 +701,7 @@ void loop() {
   if (sessionActive &&
       (uint32_t)(millis() - lastHostFrameAt) > WATCHDOG_TIMEOUT_MS) {
     stopMotors();
+    setObstacleSafetyEnabled(false);
     setHorn(false);
     sessionActive = false;
     hasLastSequence = false;

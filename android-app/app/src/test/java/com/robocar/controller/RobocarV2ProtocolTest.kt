@@ -20,6 +20,8 @@ class RobocarV2ProtocolTest {
             codec.encode(OutboundIntent.Ping(8)),
             codec.encode(OutboundIntent.VoltageRequest),
             codec.encode(OutboundIntent.DistanceRequest),
+            codec.encode(OutboundIntent.ObstacleSafety(true)),
+            codec.encode(OutboundIntent.ObstacleSafety(false)),
             codec.encode(OutboundIntent.Stop),
             codec.encode(OutboundIntent.AlertStop),
             codec.encode(OutboundIntent.Horn(true)),
@@ -33,6 +35,8 @@ class RobocarV2ProtocolTest {
                 "rb2,ping,8\n",
                 "rb2,voltage\n",
                 "rb2,distance\n",
+                "rb2,safety,on\n",
+                "rb2,safety,off\n",
                 "rb2,stop\n",
                 "rb2,stop,alert\n",
                 "rb2,horn,on\n",
@@ -72,8 +76,8 @@ class RobocarV2ProtocolTest {
             codec.decodeLine("rb2,ready,ROBOCAR-UNO,2,bye+voltage")
         )
         assertEquals(
-            InboundMessage.Ready("ROBOCAR-UNO", 2, setOf("bye", "distance", "voltage")),
-            codec.decodeLine("rb2,ready,ROBOCAR-UNO,2,bye+distance+voltage")
+            InboundMessage.Ready("ROBOCAR-UNO", 2, setOf("bye", "distance", "safety", "voltage")),
+            codec.decodeLine("rb2,ready,ROBOCAR-UNO,2,bye+distance+safety+voltage")
         )
         assertEquals(InboundMessage.Ack(42), codec.decodeLine("rb2,ack,42"))
         assertEquals(InboundMessage.Pong(43), codec.decodeLine("rb2,pong,43"))

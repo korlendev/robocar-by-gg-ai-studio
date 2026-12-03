@@ -62,6 +62,7 @@ data class RobocarUiState(
     val isBatteryVoltageSupported: Boolean = false,
     val batteryVoltageMv: Int? = null,
     val isDistanceSensorSupported: Boolean = false,
+    val isObstacleSafetySupported: Boolean = false,
     val obstacleDistanceCm: Int? = null,
     val isObstacleDetected: Boolean = false,
     val supportsGracefulDisconnect: Boolean = false
@@ -174,6 +175,7 @@ class RobocarViewModel(
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
                         isDistanceSensorSupported = false,
+                        isObstacleSafetySupported = false,
                         obstacleDistanceCm = null,
                         isObstacleDetected = false,
                         supportsGracefulDisconnect = transport.isMock,
@@ -302,7 +304,8 @@ class RobocarViewModel(
                                 isBatteryVoltageSupported = message.capabilities.contains("voltage"),
                                 batteryVoltageMv = null,
                                 isDistanceSensorSupported = message.capabilities.contains("distance"),
-                                obstacleDistanceCm = null,
+                                isObstacleSafetySupported = message.capabilities.contains("safety"),
+                                obstacleDistanceCm = null
                                 isObstacleDetected = false,
                                 supportsGracefulDisconnect = message.capabilities.contains("bye"),
                                 diagnostics = it.diagnostics.copy(
@@ -313,6 +316,22 @@ class RobocarViewModel(
                             )
                         }
                                                 appendLog(LogCategory.PROTOCOL, "ROBOCAR Protocol v2 READY", message.deviceRole)
+                        if (message.capabilities.contains("safety")) {
+                            val safetyEnabled = _uiState.value.settings.obstacleSafetyEnabled
+                            sendV2Frame(v2Codec.encode(OutboundIntent.ObstacleSafety(safetyEnabled)))
+                            appendLog(
+                                LogCategory.SAFETY,
+                                "Obstacle interlock preference synchronized",
+                                if (safetyEnabled) "Automatic obstacle lock enabled for this P6 session."
+                                else "Distance telemetry remains active; automatic lock and proximity beeps are disabled."
+                            )
+                        } else if (_uiState.value.settings.obstacleSafetyEnabled) {
+                            appendLog(
+                                LogCategory.ERROR,
+                                "Obstacle interlock unavailable",
+                                "This firmware advertises distance telemetry but not the safety setting. Update the P6 firmware before enabling it."
+                            )
+                        }
                         lastBatteryPollAtMs = 0L
                         startV2Heartbeat()
                     }
@@ -1091,6 +1110,32 @@ class RobocarViewModel(
         }
     }
 
+    fun setObstacleSafetyEnabled(enabled: Boolean) {
+        val before = _uiState.value
+        if (before.settings.obstacleSafetyEnabled == enabled) return
+
+        _uiState.update {
+            it.copy(
+                settings = it.settings.copy(obstacleSafetyEnabled = enabled),
+                isObstacleDetected = if (enabled) it.isObstacleDetected else false
+            )
+        }
+        appendLog(
+            LogCategory.SAFETY,
+            if (enabled) "Automatic obstacle interlock enabled" else "Automatic obstacle interlock disabled",
+            if (enabled) "P6 will block forward drive at 25 cm or less. Reverse remains available."
+            else "P6 clears the forward lock immediately; motors remain stopped until a fresh drive command is issued."
+        )
+
+        if (!transport.isMock &&
+            before.connectionState == ConnectionState.CONNECTED &&
+            before.isProtocolReady &&
+            before.isObstacleSafetySupported
+        ) {
+            sendV2Frame(v2Codec.encode(OutboundIntent.ObstacleSafety(enabled)))
+        }
+    }
+
     fun updateLanguage(language: AppLanguage) {
         _uiState.update {
             it.copy(settings = it.settings.copy(language = language))
@@ -1100,9 +1145,16 @@ class RobocarViewModel(
 
 
     fun resetSettings() {
+        val before = _uiState.value
         val defaults = DriveSettings()
         _uiState.update {
-            it.copy(settings = defaults)
+            it.copy(settings = defaults, isObstacleDetected = false)
+        }
+        if (!transport.isMock && before.settings.obstacleSafetyEnabled &&
+            before.connectionState == ConnectionState.CONNECTED &&
+            before.isProtocolReady && before.isObstacleSafetySupported
+        ) {
+            sendV2Frame(v2Codec.encode(OutboundIntent.ObstacleSafety(false)))
         }
         appendLog(LogCategory.SAFETY, "Preferences reset to defaults")
     }

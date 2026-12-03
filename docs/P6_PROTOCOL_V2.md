@@ -25,7 +25,7 @@ alphabet.
 |---|---|---|
 | Host → MCU | `rb2,hello,2` | Negotiate protocol version 2 |
 | MCU → Host | `rb2,ready,ROBOCAR-UNO,2` | Firmware accepted session without optional commands |
-| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye` | Firmware supports graceful disarm on app disconnect |
+| MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye+distance+safety` | Firmware supports graceful disarm, HC-SR04 telemetry and host-controlled obstacle safety |
 | MCU → Host | `rb2,ready,ROBOCAR-UNO,2,buzzer+bye` | Firmware supports buzzer and graceful disconnect | 
 | MCU → Host | `rb2,ready,ROBOCAR-UNO,2,bye+voltage` | Firmware supports voltage telemetry and graceful disconnect |
 | Host → MCU | `rb2,cmd,seq,left,right` | Signed channel requests, each -255…255 |
@@ -33,6 +33,7 @@ alphabet.
 | Host → MCU | `rb2,ping,seq` | Keepalive |
 | Host → MCU | `rb2,voltage` | Request one battery-voltage sample when the voltage capability is advertised |
 | Host → MCU | `rb2,distance` | Request one HC-SR04 distance sample when the distance capability is advertised |
+| Host → MCU | `rb2,safety,on` / `rb2,safety,off` | Enable or disable the local forward obstacle interlock and distance beeper without reconnecting |
 | MCU → Host | `rb2,distance,cm,blocked` | Distance in cm (0 means no valid echo); blocked is 1 when the forward obstacle interlock is latched |
 | MCU → Host | `rb2,pong,seq` | Keepalive response |
 | MCU → Host | `rb2,voltage,mV` | Battery voltage in millivolts, returned in response to the host request |
@@ -109,13 +110,26 @@ sampled with a non-blocking state machine; it does not wait inside the main
 loop for a full echo pulse. The minimum trigger interval is 70 ms and echo
 collection times out after 25 ms. Valid distances are 2–400 cm.
 
-A reading at or below 25 cm latches a local forward-motion interlock. If the
-vehicle is already moving forward, the firmware cancels the active motor
-target and sets both channels to zero. Reverse remains available. A valid
-reading of 30 cm or more clears the latch, but the previously cancelled motion
-is never resumed automatically; a fresh drive command is required. Readings
-between 26 and 29 cm retain the previous latch state to prevent rapid
-on/off oscillation.
+Distance telemetry is always available independently of the safety setting.
+The automatic interlock defaults to **OFF** after power-up and each new P6
+session, so the default behavior is display-only with no proximity beeping.
+The Android Settings switch sends `rb2,safety,on` or `rb2,safety,off`; it can
+change state while Bluetooth remains connected.
+
+When enabled, a reading at or below 25 cm latches a local forward-motion
+interlock. If the vehicle is already moving forward, the firmware cancels the
+active motor target and sets both channels to zero. Reverse remains available.
+A valid reading of 30 cm or more clears the latch, but the previously cancelled
+motion is never resumed automatically; a fresh drive command is required.
+Readings between 26 and 29 cm retain the previous latch state to prevent rapid
+on/off oscillation. Turning the switch off clears the latch immediately, but
+still requires a new drive command; it never resumes a cancelled target.
+
+When the buzzer output is enabled in a reviewed hardware build, proximity
+beeps become faster as distance decreases: about 800 ms above 60 cm, 420 ms
+at 41–60 cm, 230 ms at 26–40 cm, and 140 ms at 25 cm or less. The current
+repository keeps the buzzer output compile-time disabled until the sounder and
+driver are identified; the alert timing code is already included.
 
 A single front-facing HC-SR04 cannot determine whether a left or right route
 is clear. The firmware therefore does not autonomously steer around objects,
@@ -142,9 +156,11 @@ whether the buzzer is enabled so the app can disarm cleanly even before the
 recovered sounder is identified.
 
 **The buzzer capability is disabled by default** with
-`ROBOCAR_BUZZER_DRIVER_ENABLED 0`. The firmware therefore sends the ordinary
-READY response and the app disables the horn button until the recovered
+`ROBOCAR_BUZZER_DRIVER_ENABLED 0`. The firmware therefore does not advertise
+`buzzer` and the app disables the manual horn button until the recovered
 HTC1205G H-1137-LF component and a suitable external driver have been reviewed.
+The new proximity-beep schedule is compiled into the sketch, but it remains
+silent while this output flag is zero.
 Its exact electrical rating, polarity, and active/passive type are not yet
 confirmed. Do not connect an unidentified buzzer directly to an Arduino pin.
 
