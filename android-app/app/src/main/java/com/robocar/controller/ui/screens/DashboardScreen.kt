@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -80,120 +81,250 @@ fun DashboardScreen(
         )
     }
 
-    // LEFT COLUMN (3/12): original forward / reverse button deck.
-    Row(
+    // Roomy landscape cockpit: telemetry gets a dedicated upper band,
+    // while the original four drive controls occupy the larger lower band.
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        ThrottleDeck(
-            throttleY = state.driveVector.y,
-            isVi = isVi,
-            onThrottleChange = onThrottleChange,
-            modifier = Modifier
-                .weight(3f)
-                .fillMaxHeight()
-        )
+        val useRoomyLayout = maxWidth >= 900.dp && maxHeight >= 480.dp
 
-        // CENTER CONSOLE (5/12): Animated Road Sim (Top) + Calibrated Speedometer + Emergency STOP
-        Column(
-            modifier = Modifier
-                .weight(5f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            RoadSimulationCard(
-                command = state.command,
-                limitPercent = state.settings.speedPercent,
-                isEmergencyStopped = state.isEmergencyStopped,
-                isVi = isVi,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1.16f)
-            )
-
-            SpeedometerGauge(
-                command = state.command,
-                targetLimitPercent = state.settings.speedPercent,
-                activeGear = state.settings.activeGear,
-                isEmergencyStopped = state.isEmergencyStopped,
-                isVi = isVi,
-                isMockMode = state.isMockMode,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1.10f)
-            )
-
-            BatteryVoltageIndicator(
-                isVi = isVi,
-                isMockMode = state.isMockMode,
-                isSupported = state.isBatteryVoltageSupported,
-                millivolts = state.batteryVoltageMv,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            DistanceSensorIndicator(
-                isVi = isVi,
-                isMockMode = state.isMockMode,
-                isSupported = state.isDistanceSensorSupported,
-                centimeters = state.obstacleDistanceCm,
-                obstacleDetected = state.isObstacleDetected,
-                obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (useRoomyLayout) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                BeveledHornButton(
-                    enabled = state.connectionState == ConnectionState.CONNECTED &&
-                        state.isProtocolReady && state.isBuzzerSupported && !state.isEmergencyStopped,
-                    label = if (isVi) "CÒI" else "HORN",
-                    onClick = onHorn,
-                    modifier = Modifier.weight(0.78f).height(38.dp)
-                )
-                BeveledEmergencyStopButton(
-                    isEmergencyStopped = state.isEmergencyStopped,
-                    label = if (state.isEmergencyStopped) {
-                        if (isVi) "MỞ KHÓA" else "RESET"
-                    } else {
-                        if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP"
-                    },
-                    onClick = onEmergencyStop,
-                    modifier = Modifier.weight(1.42f).height(38.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.95f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RoadSimulationCard(
+                        command = state.command,
+                        limitPercent = state.settings.speedPercent,
+                        isEmergencyStopped = state.isEmergencyStopped,
+                        isVi = isVi,
+                        modifier = Modifier
+                            .weight(1.12f)
+                            .fillMaxHeight()
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SpeedometerGauge(
+                            command = state.command,
+                            targetLimitPercent = state.settings.speedPercent,
+                            activeGear = state.settings.activeGear,
+                            isEmergencyStopped = state.isEmergencyStopped,
+                            isVi = isVi,
+                            isMockMode = state.isMockMode,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BatteryVoltageIndicator(
+                                isVi = isVi,
+                                isMockMode = state.isMockMode,
+                                isSupported = state.isBatteryVoltageSupported,
+                                millivolts = state.batteryVoltageMv,
+                                modifier = Modifier.weight(1f)
+                            )
+                            DistanceSensorIndicator(
+                                isVi = isVi,
+                                isMockMode = state.isMockMode,
+                                isSupported = state.isDistanceSensorSupported,
+                                centimeters = state.obstacleDistanceCm,
+                                obstacleDetected = state.isObstacleDetected,
+                                obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BeveledHornButton(
+                                enabled = state.connectionState == ConnectionState.CONNECTED &&
+                                    state.isProtocolReady && state.isBuzzerSupported && !state.isEmergencyStopped,
+                                label = if (isVi) "CÒI" else "HORN",
+                                onClick = onHorn,
+                                modifier = Modifier.weight(0.72f).fillMaxHeight()
+                            )
+                            BeveledEmergencyStopButton(
+                                isEmergencyStopped = state.isEmergencyStopped,
+                                label = if (state.isEmergencyStopped) {
+                                    if (isVi) "MỞ KHÓA" else "RESET"
+                                } else {
+                                    if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP"
+                                },
+                                onClick = onEmergencyStop,
+                                modifier = Modifier.weight(1.28f).fillMaxHeight()
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.15f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ThrottleDeck(
+                        throttleY = state.driveVector.y,
+                        isVi = isVi,
+                        onThrottleChange = onThrottleChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+
+                    SteeringDeck(
+                        steeringX = state.driveVector.x,
+                        isVi = isVi,
+                        onSteeringChange = onSteeringChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+
+                    GearShifter(
+                        activeGear = state.settings.activeGear,
+                        gearSpeeds = gearSpeeds,
+                        isVi = isVi,
+                        onSelectGear = onSelectGear,
+                        enabled = state.isMockMode || state.isRobocarV2Mode,
+                        modifier = Modifier
+                            .width(82.dp)
+                            .fillMaxHeight()
+                    )
+                }
             }
-        }
+        } else {
+            // Compact fallback for narrow/short windows.
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ThrottleDeck(
+                    throttleY = state.driveVector.y,
+                    isVi = isVi,
+                    onThrottleChange = onThrottleChange,
+                    modifier = Modifier
+                        .weight(2.8f)
+                        .fillMaxHeight()
+                )
 
-        // RIGHT COLUMN (4/12): original left / right button deck and gear selector.
-        Row(
-            modifier = Modifier
-                .weight(4f)
-                .fillMaxHeight(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            SteeringDeck(
-                steeringX = state.driveVector.x,
-                isVi = isVi,
-                onSteeringChange = onSteeringChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
+                Column(
+                    modifier = Modifier
+                        .weight(4.4f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RoadSimulationCard(
+                        command = state.command,
+                        limitPercent = state.settings.speedPercent,
+                        isEmergencyStopped = state.isEmergencyStopped,
+                        isVi = isVi,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1.12f)
+                    )
+                    SpeedometerGauge(
+                        command = state.command,
+                        targetLimitPercent = state.settings.speedPercent,
+                        activeGear = state.settings.activeGear,
+                        isEmergencyStopped = state.isEmergencyStopped,
+                        isVi = isVi,
+                        isMockMode = state.isMockMode,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1.08f)
+                    )
+                    BatteryVoltageIndicator(
+                        isVi = isVi,
+                        isMockMode = state.isMockMode,
+                        isSupported = state.isBatteryVoltageSupported,
+                        millivolts = state.batteryVoltageMv,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    DistanceSensorIndicator(
+                        isVi = isVi,
+                        isMockMode = state.isMockMode,
+                        isSupported = state.isDistanceSensorSupported,
+                        centimeters = state.obstacleDistanceCm,
+                        obstacleDetected = state.isObstacleDetected,
+                        obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BeveledHornButton(
+                            enabled = state.connectionState == ConnectionState.CONNECTED &&
+                                state.isProtocolReady && state.isBuzzerSupported && !state.isEmergencyStopped,
+                            label = if (isVi) "CÒI" else "HORN",
+                            onClick = onHorn,
+                            modifier = Modifier.weight(0.78f).fillMaxHeight()
+                        )
+                        BeveledEmergencyStopButton(
+                            isEmergencyStopped = state.isEmergencyStopped,
+                            label = if (state.isEmergencyStopped) {
+                                if (isVi) "MỞ KHÓA" else "RESET"
+                            } else {
+                                if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP"
+                            },
+                            onClick = onEmergencyStop,
+                            modifier = Modifier.weight(1.42f).fillMaxHeight()
+                        )
+                    }
+                }
 
-            GearShifter(
-                activeGear = state.settings.activeGear,
-                gearSpeeds = gearSpeeds,
-                isVi = isVi,
-                onSelectGear = onSelectGear,
-                enabled = state.isMockMode || state.isRobocarV2Mode,
-                modifier = Modifier
-                    .width(78.dp)
-                    .fillMaxHeight()
-            )
+                Row(
+                    modifier = Modifier
+                        .weight(3.8f)
+                        .fillMaxHeight(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SteeringDeck(
+                        steeringX = state.driveVector.x,
+                        isVi = isVi,
+                        onSteeringChange = onSteeringChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    GearShifter(
+                        activeGear = state.settings.activeGear,
+                        gearSpeeds = gearSpeeds,
+                        isVi = isVi,
+                        onSelectGear = onSelectGear,
+                        enabled = state.isMockMode || state.isRobocarV2Mode,
+                        modifier = Modifier
+                            .width(72.dp)
+                            .fillMaxHeight()
+                    )
+                }
+            }
         }
     }
 }
