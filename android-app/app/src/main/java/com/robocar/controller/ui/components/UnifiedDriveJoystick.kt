@@ -35,7 +35,6 @@ import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.AccentIndigo
 import com.robocar.controller.ui.theme.StatusAmber
 import com.robocar.controller.ui.theme.SurfacePanel
-import kotlin.math.hypot
 import kotlin.math.min
 
 @Composable
@@ -101,7 +100,7 @@ fun UnifiedDriveJoystick(
 
                                     var dx = position.x - centerX
                                     var dy = centerY - position.y
-                                    val distance = hypot(dx, dy)
+                                    val distance = kotlin.math.sqrt(dx * dx + dy * dy)
                                     if (distance > maxTravel) {
                                         val scale = maxTravel / distance
                                         dx *= scale
