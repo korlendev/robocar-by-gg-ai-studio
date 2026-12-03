@@ -356,8 +356,9 @@ private fun DistanceSensorIndicator(
 ) {
     val live = !isMockMode && isSupported
     val accent = when {
-        !live || centimeters == null -> Color(0xFFF59E0B)
+        !live -> Color(0xFFF59E0B)
         obstacleDetected -> Color(0xFFFB7185)
+        centimeters == null -> Color(0xFFF59E0B)
         centimeters <= 60 -> Color(0xFFFBBF24)
         else -> Color(0xFF4ADE80)
     }
@@ -370,8 +371,8 @@ private fun DistanceSensorIndicator(
     val statusText = when {
         isMockMode -> if (isVi) "GIẢ LẬP" else "SIMULATED"
         !isSupported -> if (isVi) "CHƯA CÓ CẢM BIẾN" else "SENSOR NOT ENABLED"
-        centimeters == null -> if (isVi) "CHỜ PHẢN HỒI / NGOÀI TẦM" else "NO ECHO / OUT OF RANGE"
         obstacleDetected -> if (isVi) "VẬT CẢN · ĐÃ KHÓA TIẾN" else "OBSTACLE · FORWARD BLOCKED"
+        centimeters == null -> if (isVi) "CHỜ PHẢN HỒI / NGOÀI TẦM" else "NO ECHO / OUT OF RANGE"
         centimeters <= 60 -> if (isVi) "CẢNH BÁO VẬT CẢN" else "OBSTACLE CAUTION"
         else -> if (isVi) "PHÍA TRƯỚC THÔNG THOÁNG" else "FRONT PATH CLEAR"
     }
