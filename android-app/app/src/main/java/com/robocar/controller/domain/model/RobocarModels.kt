@@ -7,10 +7,6 @@ enum class ConnectionState {
     ERROR
 }
 
-enum class ControlMode {
-    SPLIT_PADS,
-    SPLIT_STICKS
-}
 
 enum class SpeedProfile(val label: String, val defaultCapPercent: Int) {
     PRECISION("Precision", 25),
@@ -56,7 +52,6 @@ enum class AppLanguage(val label: String) {
 
 data class DriveSettings(
     val language: AppLanguage = AppLanguage.VI,
-    val defaultControlMode: ControlMode = ControlMode.SPLIT_PADS,
     val activeProfile: SpeedProfile = SpeedProfile.NORMAL,
     val activeGear: Int = 2,
     val speedPercent: Int = 50,
