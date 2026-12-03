@@ -52,20 +52,19 @@ import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.battery.TwoCellLiIonChargeEstimator
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ConnectionState
+import com.robocar.controller.domain.model.DriveVector
 import com.robocar.controller.domain.model.SpeedProfile
 import com.robocar.controller.ui.components.GearShifter
 import com.robocar.controller.ui.components.RoadSimulationCard
 import com.robocar.controller.ui.components.SpeedometerGauge
-import com.robocar.controller.ui.components.SteeringDeck
-import com.robocar.controller.ui.components.ThrottleDeck
+import com.robocar.controller.ui.components.UnifiedDriveJoystick
 import com.robocar.controller.ui.viewmodel.RobocarUiState
 
 @Composable
 fun DashboardScreen(
     state: RobocarUiState,
     modifier: Modifier = Modifier,
-    onThrottleChange: (Float) -> Unit,
-    onSteeringChange: (Float) -> Unit,
+    onDriveChange: (DriveVector) -> Unit,
     onSelectGear: (Int) -> Unit,
     onEmergencyStop: () -> Unit,
     onHorn: () -> Unit
@@ -80,21 +79,19 @@ fun DashboardScreen(
         )
     }
 
-    // Canonical 12-column horizontal cockpit proportions (3 : 5 : 4), zero vertical scroll
+    // One combined joystick replaces the independent throttle and steering decks.
     Row(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // LEFT COLUMN (3/12): Forward / Reverse Throttle (Pads or Proportional Stick)
-        ThrottleDeck(
-            mode = state.controlMode,
-            throttleY = state.driveVector.y,
+        UnifiedDriveJoystick(
+            vector = state.driveVector,
             isVi = isVi,
-            onThrottleChange = onThrottleChange,
+            onVectorChange = onDriveChange,
             modifier = Modifier
-                .weight(3f)
+                .weight(3.2f)
                 .fillMaxHeight()
         )
 
@@ -160,34 +157,17 @@ fun DashboardScreen(
             }
         }
 
-        // RIGHT COLUMN (4/12): Steering (Pads or Proportional Stick) + Drag Gear Shifter
-        Row(
+        // Gear selection remains independent from movement input.
+        GearShifter(
+            activeGear = state.settings.activeGear,
+            gearSpeeds = gearSpeeds,
+            isVi = isVi,
+            onSelectGear = onSelectGear,
+            enabled = state.isMockMode || state.isRobocarV2Mode,
             modifier = Modifier
-                .weight(4f)
-                .fillMaxHeight(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            SteeringDeck(
-                mode = state.controlMode,
-                steeringX = state.driveVector.x,
-                isVi = isVi,
-                onSteeringChange = onSteeringChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-
-            GearShifter(
-                activeGear = state.settings.activeGear,
-                gearSpeeds = gearSpeeds,
-                isVi = isVi,
-                onSelectGear = onSelectGear,
-                enabled = state.isMockMode || state.isRobocarV2Mode,
-                modifier = Modifier
-                    .width(78.dp)
-                    .fillMaxHeight()
-            )
-        }
+                .width(78.dp)
+                .fillMaxHeight()
+        )
     }
 }
 
