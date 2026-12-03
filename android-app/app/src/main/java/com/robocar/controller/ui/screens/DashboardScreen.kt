@@ -133,6 +133,15 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            DistanceSensorIndicator(
+                isVi = isVi,
+                isMockMode = state.isMockMode,
+                isSupported = state.isDistanceSensorSupported,
+                centimeters = state.obstacleDistanceCm,
+                obstacleDetected = state.isObstacleDetected,
+                modifier = Modifier.fillMaxWidth()
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -335,6 +344,83 @@ private fun BeveledEmergencyStopButton(
     }
 }
 
+
+@Composable
+private fun DistanceSensorIndicator(
+    isVi: Boolean,
+    isMockMode: Boolean,
+    isSupported: Boolean,
+    centimeters: Int?,
+    obstacleDetected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val live = !isMockMode && isSupported
+    val accent = when {
+        !live || centimeters == null -> Color(0xFFF59E0B)
+        obstacleDetected -> Color(0xFFFB7185)
+        centimeters <= 60 -> Color(0xFFFBBF24)
+        else -> Color(0xFF4ADE80)
+    }
+    val valueText = when {
+        isMockMode -> if (isVi) "MÔ PHỎNG" else "DEMO"
+        !isSupported -> if (isVi) "CHƯA HỖ TRỢ" else "UNAVAILABLE"
+        centimeters == null -> "-- cm"
+        else -> "$centimeters cm"
+    }
+    val statusText = when {
+        isMockMode -> if (isVi) "GIẢ LẬP" else "SIMULATED"
+        !isSupported -> if (isVi) "CHƯA CÓ CẢM BIẾN" else "SENSOR NOT ENABLED"
+        centimeters == null -> if (isVi) "CHỜ PHẢN HỒI / NGOÀI TẦM" else "NO ECHO / OUT OF RANGE"
+        obstacleDetected -> if (isVi) "VẬT CẢN · ĐÃ KHÓA TIẾN" else "OBSTACLE · FORWARD BLOCKED"
+        centimeters <= 60 -> if (isVi) "CẢNH BÁO VẬT CẢN" else "OBSTACLE CAUTION"
+        else -> if (isVi) "PHÍA TRƯỚC THÔNG THOÁNG" else "FRONT PATH CLEAR"
+    }
+
+    Row(
+        modifier = modifier
+            .height(43.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF091522), Color(0xFF102638), Color(0xFF0B1725))
+                )
+            )
+            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(11.dp))
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.width(145.dp)
+        ) {
+            Text(
+                text = if (isVi) "KHOẢNG CÁCH TRƯỚC" else "FRONT DISTANCE",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.65.sp,
+                color = Color(0xFFE2E8F0),
+                maxLines = 1
+            )
+            Text(
+                text = statusText,
+                fontSize = 7.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.1.sp,
+                color = accent.copy(alpha = 0.92f),
+                maxLines = 1
+            )
+        }
+        Text(
+            text = valueText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Black,
+            color = if (live && centimeters != null) accent else Color(0xFF94A3B8),
+            maxLines = 1
+        )
+    }
+}
 
 @Composable
 private fun BatteryVoltageIndicator(
