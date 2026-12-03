@@ -31,7 +31,33 @@ const uint8_t BUZZER_PIN = 11; // ATmega328P OC2A / Timer2 hardware output
 const uint8_t BUZZER_TIMER2_TOP = 103; // ~2.4 kHz at 16 MHz / 32
 
 const uint32_t WATCHDOG_TIMEOUT_MS = 1250;
+const uint8_t ULTRASONIC_TRIG_PIN = 12;
+const uint8_t ULTRASONIC_ECHO_PIN = 2;
+const uint16_t OBSTACLE_STOP_DISTANCE_CM = 25;
+const uint16_t OBSTACLE_RELEASE_DISTANCE_CM = 30;
+const uint32_t ULTRASONIC_INTERVAL_MS = 70;
+const uint32_t ULTRASONIC_TIMEOUT_US = 25000UL;
+const uint32_t ULTRASONIC_FRESH_MS = 250UL;
 const uint8_t MAX_FRAME_LENGTH = 79;
+
+enum UltrasonicPhase : uint8_t {
+  ULTRASONIC_IDLE,
+  ULTRASONIC_WAIT_RISE,
+  ULTRASONIC_WAIT_FALL
+};
+
+UltrasonicPhase ultrasonicPhase = ULTRASONIC_IDLE;
+uint32_t ultrasonicPhaseAtUs = 0;
+uint32_t ultrasonicEchoStartUs = 0;
+uint32_t lastUltrasonicTriggerAtMs = 0;
+uint32_t lastDistanceAtMs = 0;
+uint16_t ultrasonicDistanceCm = 0;
+bool ultrasonicDistanceValid = false;
+bool obstacleStopLatched = false;
+int16_t requestedLeft = 0;
+int16_t requestedRight = 0;
+int16_t appliedLeft = 0;
+int16_t appliedRight = 0;
 
 char frameBuffer[MAX_FRAME_LENGTH + 1];
 uint8_t frameLength = 0;
@@ -155,6 +181,10 @@ void updateBuzzer() {
 }
 
 void stopMotors() {
+  requestedLeft = 0;
+  requestedRight = 0;
+  appliedLeft = 0;
+  appliedRight = 0;
   analogWrite(ENA, 0);
   analogWrite(ENB, 0);
   digitalWrite(IN1, LOW);
@@ -183,23 +213,39 @@ void setChannel(int16_t value, uint8_t enablePin, uint8_t inputA, uint8_t inputB
   analogWrite(enablePin, (uint8_t)abs(bounded));
 }
 
+void updateDriveOutputs() {
+  if (requestedLeft != appliedLeft) {
+    setChannel(requestedLeft, ENA, IN1, IN2);
+    appliedLeft = requestedLeft;
+  }
+  if (requestedRight != appliedRight) {
+    setChannel(requestedRight, ENB, IN3, IN4);
+    appliedRight = requestedRight;
+  }
+}
+
 void applyDrive(int16_t left, int16_t right) {
-  // Logical left channel = L298N channel A; logical right channel = channel B.
-  // Physical side assignment must match the assembled chassis.
-  setChannel(left, ENA, IN1, IN2);
-  setChannel(right, ENB, IN3, IN4);
+  // A front-only sensor cannot choose a safe alternate route. It only blocks
+  // forward commands; reverse remains available for backing away.
+  if (obstacleStopLatched && (left > 0 || right > 0)) {
+    requestedLeft = 0;
+    requestedRight = 0;
+  } else {
+    requestedLeft = left;
+    requestedRight = right;
+  }
+  updateDriveOutputs();
 }
 
 void sendReady() {
-#if ROBOCAR_BUZZER_DRIVER_ENABLED && ROBOCAR_VOLTAGE_DIVIDER_ENABLED
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer+bye+voltage"));
-#elif ROBOCAR_BUZZER_DRIVER_ENABLED
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer+bye"));
-#elif ROBOCAR_VOLTAGE_DIVIDER_ENABLED
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,bye+voltage"));
-#else
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,bye"));
+  HC05.print(F("rb2,ready,ROBOCAR-UNO,2,bye+distance"));
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+  HC05.print(F("+voltage"));
 #endif
+#if ROBOCAR_BUZZER_DRIVER_ENABLED
+  HC05.print(F("+buzzer"));
+#endif
+  HC05.println();
 }
 
 void sendAck(uint16_t sequence) {
@@ -254,6 +300,76 @@ void sendBatteryVoltageTelemetry() {
   HC05.println(millivolts);
 }
 #endif
+
+void publishUltrasonicMeasurement(uint16_t centimeters, bool valid) {
+  ultrasonicDistanceValid = valid;
+  if (!valid) return;
+
+  ultrasonicDistanceCm = centimeters;
+  lastDistanceAtMs = millis();
+  if (centimeters <= OBSTACLE_STOP_DISTANCE_CM) {
+    obstacleStopLatched = true;
+    // Cancel the current movement target. Clearing the obstacle does not
+    // resume it; the operator must issue a fresh drive command.
+    requestedLeft = 0;
+    requestedRight = 0;
+    updateDriveOutputs();
+  } else if (centimeters >= OBSTACLE_RELEASE_DISTANCE_CM) {
+    obstacleStopLatched = false;
+  }
+}
+
+void updateUltrasonicSensor() {
+  const uint32_t nowUs = micros();
+  const uint32_t nowMs = millis();
+
+  if (ultrasonicPhase == ULTRASONIC_IDLE) {
+    if ((uint32_t)(nowMs - lastUltrasonicTriggerAtMs) < ULTRASONIC_INTERVAL_MS) return;
+
+    digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
+    delayMicroseconds(2);
+    digitalWrite(ULTRASONIC_TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
+
+    lastUltrasonicTriggerAtMs = nowMs;
+    ultrasonicPhaseAtUs = micros();
+    ultrasonicPhase = ULTRASONIC_WAIT_RISE;
+    return;
+  }
+
+  if (ultrasonicPhase == ULTRASONIC_WAIT_RISE) {
+    if (digitalRead(ULTRASONIC_ECHO_PIN) == HIGH) {
+      ultrasonicEchoStartUs = micros();
+      ultrasonicPhase = ULTRASONIC_WAIT_FALL;
+    } else if ((uint32_t)(nowUs - ultrasonicPhaseAtUs) >= ULTRASONIC_TIMEOUT_US) {
+      publishUltrasonicMeasurement(0, false);
+      ultrasonicPhase = ULTRASONIC_IDLE;
+    }
+    return;
+  }
+
+  if (ultrasonicPhase == ULTRASONIC_WAIT_FALL) {
+    if (digitalRead(ULTRASONIC_ECHO_PIN) == LOW) {
+      const uint32_t echoDurationUs = (uint32_t)(nowUs - ultrasonicEchoStartUs);
+      const uint16_t centimeters = (uint16_t)(echoDurationUs / 58UL);
+      publishUltrasonicMeasurement(centimeters, centimeters >= 2 && centimeters <= 400);
+      ultrasonicPhase = ULTRASONIC_IDLE;
+    } else if ((uint32_t)(nowUs - ultrasonicEchoStartUs) >= ULTRASONIC_TIMEOUT_US) {
+      publishUltrasonicMeasurement(0, false);
+      ultrasonicPhase = ULTRASONIC_IDLE;
+    }
+  }
+}
+
+void sendDistanceTelemetry() {
+  const bool fresh = ultrasonicDistanceValid &&
+      (uint32_t)(millis() - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
+  HC05.print(F("rb2,distance,"));
+  HC05.print(fresh ? ultrasonicDistanceCm : 0);
+  HC05.print(',');
+  HC05.println(obstacleStopLatched ? 1 : 0);
+}
 
 bool parseUnsigned16(const char* text, uint16_t* value) {
   if (text == NULL || *text == '\0') return false;
@@ -363,6 +479,16 @@ void processFrame(char* frame) {
 
   if (!sessionActive) {
     sendError(F("SESSION_REQUIRED"));
+    return;
+  }
+
+  if (strcmp(tokens[1], "distance") == 0) {
+    if (count != 2) {
+      sendError(F("MALFORMED_DISTANCE_REQUEST"));
+      return;
+    }
+    lastHostFrameAt = millis();
+    sendDistanceTelemetry();
     return;
   }
 
@@ -481,6 +607,9 @@ void setup() {
 #if ROBOCAR_BUZZER_DRIVER_ENABLED
   pinMode(BUZZER_PIN, OUTPUT);
 #endif
+  pinMode(ULTRASONIC_TRIG_PIN, OUTPUT);
+  pinMode(ULTRASONIC_ECHO_PIN, INPUT);
+  digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
   stopBuzzer();
   stopMotors();
 #if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
@@ -492,6 +621,7 @@ void setup() {
 
 void loop() {
   readBluetoothFrames();
+  updateUltrasonicSensor();
 
   if (sessionActive &&
       (uint32_t)(millis() - lastHostFrameAt) > WATCHDOG_TIMEOUT_MS) {
