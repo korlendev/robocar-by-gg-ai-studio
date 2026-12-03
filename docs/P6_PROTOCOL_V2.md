@@ -53,8 +53,8 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
 2. Firmware ignores drive and ping frames until a valid v2 HELLO is received.
 3. A successful HELLO returns READY and arms a session in the stopped state.
 4. Valid CMD applies the two signed channel values and returns ACK.
-5. PING refreshes the same 1250 ms firmware watchdog and returns PONG.
-6. If no valid host frame arrives within 1250 ms, firmware sets both channel
+5. PING refreshes the same 850 ms firmware watchdog and returns PONG.
+6. If no valid host frame arrives within 850 ms, firmware sets both channel
    outputs to zero, disarms the session and emits the tripped STATUS frame.
 7. After watchdog trip, the host must reconnect and negotiate again. Firmware
    will not silently resume the previous command.
@@ -120,7 +120,7 @@ on/off oscillation.
 A single front-facing HC-SR04 cannot determine whether a left or right route
 is clear. The firmware therefore does not autonomously steer around objects,
 and it does not attempt to steer when Bluetooth is lost. The independent
-1250 ms host watchdog still disarms the session and stops both motors if host
+850 ms host watchdog still disarms the session and stops both motors if host
 traffic disappears. The sensor is an additional obstacle interlock, not a
 replacement for supervision, a physical emergency stop, or safe testing.
 No-echo readings are displayed as unavailable/out-of-range and are not proof
@@ -130,7 +130,7 @@ that the sensor is functioning correctly.
 
 The P6 sketch contains distinct event patterns for a successful HELLO/READY
 connection, graceful `rb2,bye` disconnect, emergency/error STOP, and unexpected
-link loss after the 1250 ms watchdog expires. A momentary horn press uses
+link loss after the 850 ms watchdog expires. A momentary horn press uses
 `rb2,horn,on` followed by `rb2,horn,off`. An abrupt Bluetooth loss is detected
 by the firmware watchdog because the app can no longer send a disconnect frame.
 
