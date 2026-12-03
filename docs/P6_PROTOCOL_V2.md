@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.7.6**.
+- Android app: **ROBOCAR Controller v0.8.0**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
@@ -32,6 +32,8 @@ alphabet.
 | MCU → Host | `rb2,ack,seq` | Command sequence accepted |
 | Host → MCU | `rb2,ping,seq` | Keepalive |
 | Host → MCU | `rb2,voltage` | Request one battery-voltage sample when the voltage capability is advertised |
+| Host → MCU | `rb2,distance` | Request one HC-SR04 distance sample when the distance capability is advertised |
+| MCU → Host | `rb2,distance,cm,blocked` | Distance in cm (0 means no valid echo); blocked is 1 when the forward obstacle interlock is latched |
 | MCU → Host | `rb2,pong,seq` | Keepalive response |
 | MCU → Host | `rb2,voltage,mV` | Battery voltage in millivolts, returned in response to the host request |
 | Host → MCU | `rb2,stop` | Set both channels to zero |
@@ -57,9 +59,9 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
 7. After watchdog trip, the host must reconnect and negotiate again. Firmware
    will not silently resume the previous command.
 
-The Android implementation sends PING approximately every 350 ms after READY
-and requests battery voltage every second when the firmware advertises that
-capability. A single conflated writer keeps only the newest pending
+The Android implementation sends PING approximately every 350 ms after READY,
+requests battery voltage every second, and requests ultrasonic distance on the
+heartbeat cycle when the firmware advertises the distance capability. A single conflated writer keeps only the newest pending
 throttle/steering mix. Live drive input is prioritized over routine PING and
 battery telemetry writes, while rapid UI samples replace stale pending commands. The shared writer keeps a 100 ms minimum
 quiet interval between all host frames, preserving a conservative half-duplex
@@ -99,6 +101,30 @@ https://flybefore.com/lipo-voltage-chart/; the actual cell datasheet takes
 precedence. The ADC reference remains nominal until calibrated against the
 actual UNO board. To compile a firmware image with voltage polling disabled,
 set `ROBOCAR_VOLTAGE_DIVIDER_ENABLED=0`.
+
+## HC-SR04 front obstacle interlock
+
+The P6 firmware uses the HC-SR04 on D12 (TRIG) and D2 (ECHO). Echo timing is
+sampled with a non-blocking state machine; it does not wait inside the main
+loop for a full echo pulse. The minimum trigger interval is 70 ms and echo
+collection times out after 25 ms. Valid distances are 2–400 cm.
+
+A reading at or below 25 cm latches a local forward-motion interlock. If the
+vehicle is already moving forward, the firmware cancels the active motor
+target and sets both channels to zero. Reverse remains available. A valid
+reading of 30 cm or more clears the latch, but the previously cancelled motion
+is never resumed automatically; a fresh drive command is required. Readings
+between 26 and 29 cm retain the previous latch state to prevent rapid
+on/off oscillation.
+
+A single front-facing HC-SR04 cannot determine whether a left or right route
+is clear. The firmware therefore does not autonomously steer around objects,
+and it does not attempt to steer when Bluetooth is lost. The independent
+1250 ms host watchdog still disarms the session and stops both motors if host
+traffic disappears. The sensor is an additional obstacle interlock, not a
+replacement for supervision, a physical emergency stop, or safe testing.
+No-echo readings are displayed as unavailable/out-of-range and are not proof
+that the sensor is functioning correctly.
 
 ## Buzzer capability
 
