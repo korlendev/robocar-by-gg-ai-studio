@@ -61,6 +61,9 @@ data class RobocarUiState(
     val isBuzzerSupported: Boolean = false,
     val isBatteryVoltageSupported: Boolean = false,
     val batteryVoltageMv: Int? = null,
+    val isDistanceSensorSupported: Boolean = false,
+    val obstacleDistanceCm: Int? = null,
+    val isObstacleDetected: Boolean = false,
     val supportsGracefulDisconnect: Boolean = false
 ) {
     val isRobocarV2Mode: Boolean
@@ -170,6 +173,9 @@ class RobocarViewModel(
                         isBuzzerSupported = transport.isMock,
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
+                        isDistanceSensorSupported = false,
+                        obstacleDistanceCm = null,
+                        isObstacleDetected = false,
                         supportsGracefulDisconnect = transport.isMock,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = if (transport.isMock) "SIMULATED" else "NEGOTIATING",
@@ -207,6 +213,9 @@ class RobocarViewModel(
                         isBuzzerSupported = false,
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
+                        isDistanceSensorSupported = false,
+                        obstacleDistanceCm = null,
+                        isObstacleDetected = false,
                         supportsGracefulDisconnect = false,
                         connectionState = ConnectionState.CONNECTING,
                         connectedDevice = event.device
@@ -239,6 +248,9 @@ class RobocarViewModel(
                         isBuzzerSupported = false,
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
+                        isDistanceSensorSupported = false,
+                        obstacleDistanceCm = null,
+                        isObstacleDetected = false,
                         supportsGracefulDisconnect = false,
                         diagnostics = it.diagnostics.copy(
                             watchdogState = "STANDBY",
@@ -289,6 +301,9 @@ class RobocarViewModel(
                                 isBuzzerSupported = message.capabilities.contains("buzzer"),
                                 isBatteryVoltageSupported = message.capabilities.contains("voltage"),
                                 batteryVoltageMv = null,
+                                isDistanceSensorSupported = message.capabilities.contains("distance"),
+                                obstacleDistanceCm = null,
+                                isObstacleDetected = false,
                                 supportsGracefulDisconnect = message.capabilities.contains("bye"),
                                 diagnostics = it.diagnostics.copy(
                                     firmwareLabel = "${message.deviceRole} · Proto v2",
@@ -330,6 +345,36 @@ class RobocarViewModel(
                         )
                     }
                 }
+                is InboundMessage.Distance -> {
+                    if (_uiState.value.isDistanceSensorSupported) {
+                        val wasBlocked = _uiState.value.isObstacleDetected
+                        _uiState.update {
+                            it.copy(
+                                obstacleDistanceCm = message.centimeters,
+                                isObstacleDetected = message.obstacleDetected
+                            )
+                        }
+                        if (message.obstacleDetected && !wasBlocked) {
+                            appendLog(
+                                LogCategory.SAFETY,
+                                "Front obstacle detected · forward blocked",
+                                "Arduino applied its local obstacle interlock. Release the control and issue a fresh command after the path is clear."
+                            )
+                        } else if (!message.obstacleDetected && wasBlocked) {
+                            appendLog(
+                                LogCategory.SAFETY,
+                                "Front obstacle zone cleared",
+                                "Forward motion remains stopped until a new drive command is issued."
+                            )
+                        }
+                    } else {
+                        appendLog(
+                            LogCategory.PROTOCOL,
+                            "Unexpected distance telemetry",
+                            "Firmware sent distance data without advertising the distance capability."
+                        )
+                    }
+                }
                 is InboundMessage.Status -> {
                     lastV2ResponseAtMs = System.currentTimeMillis()
                     _uiState.update {
@@ -344,7 +389,13 @@ class RobocarViewModel(
                         )
                     }
                     if (!message.watchdogOk) {
-                        _uiState.update { it.copy(batteryVoltageMv = null) }
+                        _uiState.update {
+                            it.copy(
+                                batteryVoltageMv = null,
+                                obstacleDistanceCm = null,
+                                isObstacleDetected = false
+                            )
+                        }
                         heartbeatJob?.cancel()
                         driveGeneration += 1L
                         clearPendingDriveCommands()
@@ -413,6 +464,7 @@ class RobocarViewModel(
                 }
             }
             is InboundMessage.Voltage -> Unit
+            is InboundMessage.Distance -> Unit
             is InboundMessage.Status -> {
                 _uiState.update {
                     it.copy(diagnostics = it.diagnostics.copy(
@@ -836,6 +888,14 @@ class RobocarViewModel(
                         }
                     }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
                         .onFailure { err -> appendLog(LogCategory.ERROR, "Battery voltage request failed", err.message) }
+                }
+                if (_uiState.value.isDistanceSensorSupported) {
+                    runCatching {
+                        writeV2Frame(requireProtocolReady = true, deferIfDrivePending = true) {
+                            v2Codec.encode(OutboundIntent.DistanceRequest)
+                        }
+                    }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
+                        .onFailure { err -> appendLog(LogCategory.ERROR, "Distance sensor request failed", err.message) }
                 }
                 sendV2SequencedFrame(deferIfDrivePending = true) { seq -> OutboundIntent.Ping(seq) }
             }
