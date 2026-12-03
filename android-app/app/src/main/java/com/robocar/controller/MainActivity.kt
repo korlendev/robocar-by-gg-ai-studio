@@ -160,7 +160,7 @@ private fun RobocarAppShell(
                 RobocarRoute.CONTROL -> DashboardScreen(
                     state = state,
                     modifier = contentModifier,
-                    onDriveChange = viewModel::setJoystickVector,
+                    onDriveChange = viewModel::setDriveVector,
                     onSelectGear = viewModel::selectGear,
                     onEmergencyStop = viewModel::triggerEmergencyStop,
                     onHorn = viewModel::triggerHorn
