@@ -82,7 +82,7 @@ class RobocarV2ProtocolCodec {
                 val rawCentimeters = parts.getOrNull(2)?.toIntOrNull()
                 val blocked = parts.getOrNull(3)
                 if (parts.size != 4 || rawCentimeters == null ||
-                    rawCentimeters !in 0..400 || blocked !in setOf("0", "1")
+                    rawCentimeters !in 0..400 || (blocked != "0" && blocked != "1")
                 ) {
                     InboundMessage.Error("MALFORMED_DISTANCE")
                 } else {
