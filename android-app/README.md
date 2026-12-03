@@ -1,24 +1,26 @@
 # ROBOCAR Controller — P6 Native Android
 
 Native Kotlin + Jetpack Compose controller for the Arduino UNO + L298N + HC-05 build.
-Current version: **0.7.8**.
+Current version: **0.8.0**.
 
 ## Active protocol
 
 - **Only live firmware protocol:** ROBOCAR Protocol v2 (P6). The app no longer offers or sends Legacy RC Man one-byte commands.
-- **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until P6 READY is received. Capability flags are negotiated separately for the horn, battery voltage, and graceful disconnect.
+- **Default behavior:** every real HC-05 connection starts with `rb2,hello,2`; drive input stays locked until P6 READY is received. Capability flags are negotiated separately for the horn, battery voltage, ultrasonic distance, and graceful disconnect.
 - **Transport:** Android Bluetooth Classic RFCOMM/SPP to an already-paired HC-05, 9600 baud.
 - **Frames:** newline-terminated lowercase `rb2,` ASCII frames with sequence numbers, ACK/PONG responses, STOP, and firmware watchdog reporting.
 - **Command pacing:** one conflated latest-value writer sends at most one frame per 100 ms half-duplex wire interval. Live drive commands take priority over routine PING and battery telemetry. Queue-priority state is synchronized with enqueue/clear operations; all real frames remain printable-ASCII and are encoded as US-ASCII.
 - **Error handling:** a protocol error, watchdog trip or missed heartbeat locks drive input, clears pending movement and requests STOP. Manual emergency STOP remains latched until the operator explicitly resets it while P6 is READY.
 - **Drive input:** The original two-deck layout is preserved: the left deck has separate FORWARD / REVERSE hold buttons, and the right deck has separate LEFT / RIGHT hold buttons. The analog sticks and their mode selector are removed. Releasing a button returns only that axis to neutral, preserving the other deck's current axis. The Android writer uses the existing conflated latest-command slot; every new target invalidates older unsent movement. Old movement is never replayed from a backlog. Background telemetry yields while drive commands are pending, and frames from an old connection generation are discarded.
+- **Ultrasonic obstacle guard:** HC-SR04 measurements are sampled non-blockingly by the Arduino and reported to Android with `rb2,distance,cm,blocked`. The firmware latches a forward STOP at 25 cm and clears the latch only after a valid reading reaches 30 cm or more. It cancels the current forward target and never resumes that old target automatically; the operator must issue a fresh command. A single forward sensor does not autonomously steer around obstacles.
 - **Battery voltage:** firmware advertises `voltage` by default, and the app requests a sample every second and displays the returned `rb2,voltage,mV`. A0 uses the recorded 4.95 kΩ / 4.97 kΩ divider values and a nominal 5.00 V ADC reference. The dashboard displays voltage plus a clearly labelled approximate 2S Li-ion percentage derived from a typical resting-voltage curve; load sag and ADC-reference error can shift the estimate.
 - **Buzzer:** the dashboard horn button is enabled only when P6 firmware advertises the optional `buzzer` capability. Firmware has distinct connect/disconnect/emergency/watchdog patterns; the capability is disabled by default until the exact recovered part and driver are verified.
-- **Safety:** P6 firmware watchdog is 1250 ms. Software STOP is not a physical battery isolator. Voltage and an approximate 2S Li-ion percentage are shown only after real firmware telemetry is received; no current/RPM telemetry is fabricated.
+- **Safety:** P6 firmware watchdog is 1250 ms. Loss of Bluetooth disarms the session and stops both motor outputs; the obstacle sensor does not steer during link loss. Software STOP is not a physical battery isolator. Voltage and an approximate 2S Li-ion percentage are shown only after real firmware telemetry is received; no current/RPM telemetry is fabricated.
 
 ## Firmware
 
 - P6 sketch: `firmware/p6/robocar_p6/robocar_p6.ino`.
+- HC-SR04 interface is assigned to D12 (TRIG) and D2 (ECHO) in the P6 firmware; the existing HC-05, L298N and A0 battery measurement mappings remain unchanged.
 - D11 (Timer2 OC2A) is reserved as a hardware-generated ~2.4 kHz buzzer-driver signal; it uses no periodic tone ISR on the SoftwareSerial receive path. Buzzer capability is disabled by default until the recovered component and external driver are verified. Do not drive the unidentified motherboard buzzer directly from a GPIO.
 - Full wire specification: `docs/P6_PROTOCOL_V2.md`.
 - Legacy RC Man is not supported by this app. The old firmware file is not overwritten by the P6 sketch and should only be retained as an archive/reference.
