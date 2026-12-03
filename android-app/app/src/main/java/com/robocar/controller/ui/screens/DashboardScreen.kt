@@ -57,7 +57,7 @@ import com.robocar.controller.domain.model.SpeedProfile
 import com.robocar.controller.ui.components.GearShifter
 import com.robocar.controller.ui.components.RoadSimulationCard
 import com.robocar.controller.ui.components.SpeedometerGauge
-import com.robocar.controller.ui.components.UnifiedDriveJoystick
+import com.robocar.controller.ui.components.FourDirectionDriveControls
 import com.robocar.controller.ui.viewmodel.RobocarUiState
 
 @Composable
@@ -79,14 +79,14 @@ fun DashboardScreen(
         )
     }
 
-    // One combined joystick replaces the independent throttle and steering decks.
+    // Four independent hold-to-drive buttons remain available; releasing a button sends neutral input.
     Row(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        UnifiedDriveJoystick(
+        FourDirectionDriveControls(
             vector = state.driveVector,
             isVi = isVi,
             onVectorChange = onDriveChange,
