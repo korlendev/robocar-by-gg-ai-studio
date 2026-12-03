@@ -216,6 +216,7 @@ class RobocarViewModel(
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
                         isDistanceSensorSupported = false,
+                        isObstacleSafetySupported = false,
                         obstacleDistanceCm = null,
                         isObstacleDetected = false,
                         supportsGracefulDisconnect = false,
@@ -251,6 +252,7 @@ class RobocarViewModel(
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
                         isDistanceSensorSupported = false,
+                        isObstacleSafetySupported = false,
                         obstacleDistanceCm = null,
                         isObstacleDetected = false,
                         supportsGracefulDisconnect = false,
@@ -305,7 +307,7 @@ class RobocarViewModel(
                                 batteryVoltageMv = null,
                                 isDistanceSensorSupported = message.capabilities.contains("distance"),
                                 isObstacleSafetySupported = message.capabilities.contains("safety"),
-                                obstacleDistanceCm = null
+                                obstacleDistanceCm = null,
                                 isObstacleDetected = false,
                                 supportsGracefulDisconnect = message.capabilities.contains("bye"),
                                 diagnostics = it.diagnostics.copy(
