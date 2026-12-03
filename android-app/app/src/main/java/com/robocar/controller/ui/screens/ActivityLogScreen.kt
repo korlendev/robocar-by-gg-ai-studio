@@ -1,6 +1,7 @@
 package com.robocar.controller.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ fun ActivityLogScreen(
 ) {
     val isVi = state.settings.language == AppLanguage.VI
     var selectedCategory by remember { mutableStateOf<LogCategory?>(null) }
+    var showDiagnostics by remember { mutableStateOf(false) }
     val filteredLogs = remember(state.logs, selectedCategory) {
         if (selectedCategory == null) state.logs
         else state.logs.filter { it.category == selectedCategory }
@@ -204,16 +206,18 @@ fun ActivityLogScreen(
             }
         }
 
-        // Compact P4 Protocol & Legacy Reference Strip (kept out of Settings so Settings remains 2 cards)
+        // Keep diagnostics available without permanently consuming the log viewport.
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = SurfacePanel,
-            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth()
+            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.30f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showDiagnostics = !showDiagnostics }
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -225,44 +229,50 @@ fun ActivityLogScreen(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = AccentCyan
+                        color = AccentCyan,
+                        maxLines = 1
                     )
                     Text(
-                        text = if (state.isMockMode) "NO REAL TX" else "LIVE",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        text = if (showDiagnostics) {
+                            if (isVi) "Thu gọn ▲" else "Less ▲"
+                        } else {
+                            if (isVi) "Chi tiết ▼" else "Details ▼"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
                         color = StatusAmber
                     )
                 }
-                Text(
-                    text = if (state.isMockMode) {
-                        if (isVi) {
-                            "Mô phỏng ROBOCAR Protocol v2: frame rb2, READY/ACK/PONG và watchdog 1250 ms. Không gửi lệnh tới phần cứng."
-                        } else {
-                            "ROBOCAR Protocol v2 simulation: rb2 frames, READY/ACK/PONG and 1250 ms watchdog. No hardware transmission."
-                        }
-                    } else {
-                        if (isVi) {
-                            "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · watchdog firmware 1250 ms. Không có telemetry cảm biến."
-                        } else {
-                            "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · 1250 ms firmware watchdog. No sensor telemetry."
-                        }
-                    },
-                    fontSize = 10.sp,
-                    color = Color(0xFFCBD5E1)
-                )
-                if (state.isRobocarV2Mode || state.isMockMode) {
+                if (showDiagnostics) {
                     Text(
-                        text = if (isVi) {
-                            "P6 có watchdog 1250 ms khi mất frame hợp lệ. STOP vẫn là lệnh phần mềm, không thay thế ngắt nguồn vật lý."
+                        text = if (state.isMockMode) {
+                            if (isVi) {
+                                "Mô phỏng ROBOCAR Protocol v2: frame rb2, READY/ACK/PONG và watchdog 1250 ms. Không gửi lệnh tới phần cứng."
+                            } else {
+                                "ROBOCAR Protocol v2 simulation: rb2 frames, READY/ACK/PONG and 1250 ms watchdog. No hardware transmission."
+                            }
                         } else {
-                            "P6 firmware watchdog stops outputs after 1250 ms without valid frames. STOP remains software control, not a physical power cutoff."
+                            if (isVi) {
+                                "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · watchdog firmware 1250 ms. Không có telemetry cảm biến."
+                            } else {
+                                "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · 1250 ms firmware watchdog. No sensor telemetry."
+                            }
                         },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = StatusAmber
+                        fontSize = 11.sp,
+                        color = Color(0xFFCBD5E1)
                     )
+                    if (state.isRobocarV2Mode || state.isMockMode) {
+                        Text(
+                            text = if (isVi) {
+                                "P6 có watchdog 1250 ms khi mất frame hợp lệ. STOP vẫn là lệnh phần mềm, không thay thế ngắt nguồn vật lý."
+                            } else {
+                                "P6 firmware watchdog stops outputs after 1250 ms without valid frames. STOP remains software control, not a physical power cutoff."
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = StatusAmber
+                        )
+                    }
                 }
             }
         }
