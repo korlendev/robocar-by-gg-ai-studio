@@ -52,19 +52,20 @@ import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.battery.TwoCellLiIonChargeEstimator
 import com.robocar.controller.domain.model.AppLanguage
 import com.robocar.controller.domain.model.ConnectionState
-import com.robocar.controller.domain.model.DriveVector
 import com.robocar.controller.domain.model.SpeedProfile
 import com.robocar.controller.ui.components.GearShifter
 import com.robocar.controller.ui.components.RoadSimulationCard
 import com.robocar.controller.ui.components.SpeedometerGauge
-import com.robocar.controller.ui.components.FourDirectionDriveControls
+import com.robocar.controller.ui.components.SteeringDeck
+import com.robocar.controller.ui.components.ThrottleDeck
 import com.robocar.controller.ui.viewmodel.RobocarUiState
 
 @Composable
 fun DashboardScreen(
     state: RobocarUiState,
     modifier: Modifier = Modifier,
-    onDriveChange: (DriveVector) -> Unit,
+    onThrottleChange: (Float) -> Unit,
+    onSteeringChange: (Float) -> Unit,
     onSelectGear: (Int) -> Unit,
     onEmergencyStop: () -> Unit,
     onHorn: () -> Unit
@@ -79,19 +80,19 @@ fun DashboardScreen(
         )
     }
 
-    // Four independent hold-to-drive buttons remain available; releasing a button sends neutral input.
+    // LEFT COLUMN (3/12): original forward / reverse button deck.
     Row(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FourDirectionDriveControls(
-            vector = state.driveVector,
+        ThrottleDeck(
+            throttleY = state.driveVector.y,
             isVi = isVi,
-            onVectorChange = onDriveChange,
+            onThrottleChange = onThrottleChange,
             modifier = Modifier
-                .weight(3.2f)
+                .weight(3f)
                 .fillMaxHeight()
         )
 
@@ -157,17 +158,33 @@ fun DashboardScreen(
             }
         }
 
-        // Gear selection remains independent from movement input.
-        GearShifter(
-            activeGear = state.settings.activeGear,
-            gearSpeeds = gearSpeeds,
-            isVi = isVi,
-            onSelectGear = onSelectGear,
-            enabled = state.isMockMode || state.isRobocarV2Mode,
+        // RIGHT COLUMN (4/12): original left / right button deck and gear selector.
+        Row(
             modifier = Modifier
-                .width(78.dp)
-                .fillMaxHeight()
-        )
+                .weight(4f)
+                .fillMaxHeight(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SteeringDeck(
+                steeringX = state.driveVector.x,
+                isVi = isVi,
+                onSteeringChange = onSteeringChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+
+            GearShifter(
+                activeGear = state.settings.activeGear,
+                gearSpeeds = gearSpeeds,
+                isVi = isVi,
+                onSelectGear = onSelectGear,
+                enabled = state.isMockMode || state.isRobocarV2Mode,
+                modifier = Modifier
+                    .width(78.dp)
+                    .fillMaxHeight()
+            )
+        }
     }
 }
 
