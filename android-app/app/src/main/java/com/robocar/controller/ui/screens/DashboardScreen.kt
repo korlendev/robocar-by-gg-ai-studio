@@ -88,7 +88,7 @@ fun DashboardScreen(
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        val useRoomyLayout = maxWidth >= 900.dp && maxHeight >= 480.dp
+        val useRoomyLayout = maxWidth >= 600.dp && maxWidth >= maxHeight * 1.3f && maxHeight >= 260.dp
 
         if (useRoomyLayout) {
             Column(
@@ -98,7 +98,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.95f),
+                        .weight(1.05f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RoadSimulationCard(
@@ -182,7 +182,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1.15f),
+                        .weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ThrottleDeck(
