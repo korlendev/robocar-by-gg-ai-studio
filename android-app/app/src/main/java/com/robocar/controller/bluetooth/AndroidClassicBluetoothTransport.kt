@@ -261,6 +261,7 @@ class AndroidClassicBluetoothTransport(
             var lineLength = 0
             var droppingLine = false
             var firstInvalidByte = -1
+            var readFailure: String? = null
 
             try {
                 val input = activeSocket.inputStream
@@ -301,27 +302,29 @@ class AndroidClassicBluetoothTransport(
                     }
                 }
             } catch (e: IOException) {
-                if (isActive) {
-                    _events.emit(
-                        TransportEvent.Error("RFCOMM read failed: ${e.message ?: "stream interrupted"}")
-                    )
-                }
+                if (isActive) readFailure = e.message ?: "stream interrupted"
             } finally {
-                // A reader may clean up only the socket it opened. It must not
-                // cancel itself while publishing the disconnect event.
+                // Publish one terminal event with the real socket failure reason.
+                // Emitting both Error and StateChanged created duplicate log rows.
                 if (isActive) {
                     socketOperationMutex.withLock {
                         if (socket === activeSocket &&
                             _connectionState.value == ConnectionState.CONNECTED
                         ) {
                             cleanupSocketLocked(expectedSocket = activeSocket, cancelReader = false)
-                            _connectionState.value = ConnectionState.DISCONNECTED
+                            val terminalState = if (readFailure == null) {
+                                ConnectionState.DISCONNECTED
+                            } else {
+                                ConnectionState.ERROR
+                            }
+                            _connectionState.value = terminalState
                             _connectedDevice.value = null
                             _events.emit(
                                 TransportEvent.StateChanged(
-                                    ConnectionState.DISCONNECTED,
+                                    terminalState,
                                     info,
-                                    "RFCOMM peer closed the stream"
+                                    readFailure?.let { "RFCOMM read failed: $it" }
+                                        ?: "Remote HC-05 closed the RFCOMM stream"
                                 )
                             )
                         }
