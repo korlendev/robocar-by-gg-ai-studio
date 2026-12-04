@@ -495,7 +495,7 @@ fun SpeedometerGauge(
                             )
 
                             Column(
-                                modifier = Modifier.width(57.dp),
+                                modifier = Modifier.width(68.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
@@ -513,7 +513,7 @@ fun SpeedometerGauge(
                                     AnimatedBatteryGlyph(
                                         percent = estimatedBatteryPercent,
                                         tint = batteryAccent,
-                                        modifier = Modifier.size(width = 27.dp, height = 18.dp)
+                                        modifier = Modifier.size(width = 25.dp, height = 17.dp)
                                     )
                                     Text(
                                         text = batteryPercentLabel,
@@ -532,15 +532,29 @@ fun SpeedometerGauge(
                                     color = Color(0xFF94A3B8),
                                     maxLines = 1
                                 )
-                                if (batteryLive) {
+                                // Always reserve a readable, explicitly labelled real-voltage line.
+                                // The number is the measured pack voltage; SOC uses its filtered partner.
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = if (isVi) "VOLT " else "VOLT ",
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF94A3B8),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                     Text(
                                         text = batteryVoltageLabel,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 7.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFCBD5E1),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (batteryLive) AccentCyan else StatusAmber,
                                         maxLines = 1,
-                                        softWrap = false
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip
                                     )
                                 }
                             }
