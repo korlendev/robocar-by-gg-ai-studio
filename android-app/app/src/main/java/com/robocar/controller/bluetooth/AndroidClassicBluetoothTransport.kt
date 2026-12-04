@@ -280,7 +280,7 @@ class AndroidClassicBluetoothTransport(
                                 _events.emit(TransportEvent.Error(reason))
                             } else if (lineLength > 0) {
                                 val line = String(lineBuffer, 0, lineLength, Charsets.US_ASCII)
-                                _events.emit(TransportEvent.LineReceived("$line\\n"))
+                                _events.emit(TransportEvent.LineReceived("$line\n"))
                             }
                             lineLength = 0
                             droppingLine = false
