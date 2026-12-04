@@ -14,9 +14,15 @@ const uint8_t IN3 = 8;
 const uint8_t IN4 = 9;
 const uint8_t ENB = 10;
 
-// Optional buzzer output stays disabled until the recovered part and its
-// external driver are identified and reviewed.
-#define ROBOCAR_BUZZER_DRIVER_ENABLED 0
+// Enable a 3-pin ACTIVE buzzer module that has a documented logic input
+// and its own onboard driver. This is not for a bare 2-wire buzzer element.
+#define ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1
+
+// Common active-HIGH module behavior. Set to LOW only when the module's
+// datasheet/silkscreen confirms an active-LOW logic input.
+#ifndef ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL
+#define ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL HIGH
+#endif
 
 // Battery voltage measurement uses the verified 4.95 kΩ / 4.97 kΩ divider.
 // Set this to 0 at build time to produce a firmware image without voltage polling.
@@ -27,8 +33,7 @@ const uint8_t BATTERY_SENSE_PIN = A0;
 const uint16_t BATTERY_DIVIDER_TOP_OHMS = 4950;
 const uint16_t BATTERY_DIVIDER_BOTTOM_OHMS = 4970;
 const uint16_t BATTERY_ADC_REFERENCE_MV = 5000;
-const uint8_t BUZZER_PIN = 11; // ATmega328P OC2A / Timer2 hardware output
-const uint8_t BUZZER_TIMER2_TOP = 103; // ~2.4 kHz at 16 MHz / 32
+const uint8_t BUZZER_PIN = 11; // D11 logic output to active buzzer module SIG/IN
 
 const uint32_t WATCHDOG_TIMEOUT_MS = 850;
 const uint8_t ULTRASONIC_TRIG_PIN = 12;
@@ -90,23 +95,18 @@ uint32_t currentBeepOffAt = 0;
 bool beepTonePlaying = false;
 bool hornActive = false;
 
-void startBuzzerWave() {
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
-  // Toggle OC2A in hardware; do not add a periodic tone ISR to SoftwareSerial.
-  pinMode(BUZZER_PIN, OUTPUT);
-  OCR2A = BUZZER_TIMER2_TOP;
-  TCNT2 = 0;
-  TCCR2A = _BV(WGM21) | _BV(COM2A0);
-  TCCR2B = _BV(CS21) | _BV(CS20);
-#endif
-}
-
-void stopBuzzerWave() {
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
-  TCCR2A = _BV(WGM21);
-  TCCR2B = 0;
-  TCNT2 = 0;
-  digitalWrite(BUZZER_PIN, LOW);
+void setBuzzerOutput(bool enabled) {
+#if ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED
+  // An active buzzer has its own oscillator: hold its logic input ON/OFF.
+  // No Timer2/PWM tone generation is required.
+  const uint8_t inactiveLevel =
+      (ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL == HIGH) ? LOW : HIGH;
+  digitalWrite(
+      BUZZER_PIN,
+      enabled ? ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL : inactiveLevel
+  );
+#else
+  (void)enabled;
 #endif
 }
 
@@ -116,7 +116,7 @@ void stopBuzzer() {
   activeBeepCount = 0;
   activeBeepIndex = 0;
   beepTonePlaying = false;
-  stopBuzzerWave();
+  setBuzzerOutput(false);
 }
 
 void startBeepPattern(const BeepNote* pattern, uint8_t count) {
@@ -154,9 +154,9 @@ void setHorn(bool enabled) {
     activeBeepPattern = NULL;
     activeBeepCount = 0;
     beepTonePlaying = false;
-    startBuzzerWave();
+    setBuzzerOutput(true);
   } else {
-    stopBuzzerWave();
+    setBuzzerOutput(false);
   }
 }
 
@@ -167,7 +167,7 @@ void updateBuzzer() {
   // Event tones (connect/disconnect/error) take priority over proximity alerts.
   if (activeBeepPattern != NULL) {
     if (beepTonePlaying && (int32_t)(now - currentBeepOffAt) >= 0) {
-      stopBuzzerWave();
+      setBuzzerOutput(false);
       beepTonePlaying = false;
     }
 
@@ -179,7 +179,7 @@ void updateBuzzer() {
     }
 
     const BeepNote note = activeBeepPattern[activeBeepIndex++];
-    startBuzzerWave();
+    setBuzzerOutput(true);
     beepTonePlaying = true;
     currentBeepOffAt = now + note.durationMs;
     nextBeepAt = currentBeepOffAt + note.gapMs;
@@ -269,7 +269,7 @@ void sendReady() {
 #if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
   HC05.print(F("+voltage"));
 #endif
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
+#if ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED
   HC05.print(F("+buzzer"));
 #endif
   HC05.println();
@@ -378,7 +378,7 @@ void setObstacleSafetyEnabled(bool enabled) {
       activeBeepCount = 0;
       activeBeepIndex = 0;
       beepTonePlaying = false;
-      stopBuzzerWave();
+      setBuzzerOutput(false);
     }
     return;
   }
@@ -694,7 +694,7 @@ void setup() {
   pinMode(IN3, OUTPUT);
   pinMode(IN4, OUTPUT);
   pinMode(ENB, OUTPUT);
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
+#if ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED
   pinMode(BUZZER_PIN, OUTPUT);
 #endif
   pinMode(ULTRASONIC_TRIG_PIN, OUTPUT);
