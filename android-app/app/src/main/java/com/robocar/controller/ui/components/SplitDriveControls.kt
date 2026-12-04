@@ -301,19 +301,21 @@ private fun TactileDrivePad(
                 .border(2.dp, borderColor, RoundedCornerShape(12.dp))
         ) {
             Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.Center
             ) {
                 icon()
                 Text(
                     text = label,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.45.sp,
+                    letterSpacing = 0.35.sp,
                     color = if (active) Color.White else Color(0xFFE2E8F0),
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Clip
                 )
             }
         }
