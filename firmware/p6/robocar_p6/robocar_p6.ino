@@ -387,10 +387,11 @@ void setObstacleSafetyEnabled(bool enabled) {
 
 void publishUltrasonicMeasurement(uint16_t centimeters, bool valid) {
   ultrasonicDistanceValid = valid;
-  if (!valid) return;
-
-  ultrasonicDistanceCm = centimeters;
-  lastDistanceAtMs = millis();
+  if (valid) {
+    ultrasonicDistanceCm = centimeters;
+    lastDistanceAtMs = millis();
+  }
+  // Re-evaluate on invalid/no-echo samples too; enabled safety fails closed.
   updateObstacleInterlockFromDistance();
 }
 
@@ -711,6 +712,8 @@ void setup() {
 void loop() {
   readBluetoothFrames();
   updateUltrasonicSensor();
+  // Also check freshness continuously in case echo stops without a valid sample.
+  updateObstacleInterlockFromDistance();
 
   if (sessionActive &&
       (uint32_t)(millis() - lastHostFrameAt) > WATCHDOG_TIMEOUT_MS) {
