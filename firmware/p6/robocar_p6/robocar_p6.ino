@@ -33,7 +33,9 @@ const uint8_t ENB = 10;
 const uint8_t BATTERY_SENSE_PIN = A0;
 const uint16_t BATTERY_DIVIDER_TOP_OHMS = 4950;
 const uint16_t BATTERY_DIVIDER_BOTTOM_OHMS = 4970;
-const uint16_t BATTERY_ADC_REFERENCE_MV = 5000;
+const uint16_t BATTERY_ADC_REFERENCE_MV = 5000; // Calibrate to measured UNO 5V/AVcc if needed.
+uint32_t batteryVoltageFilteredMv = 0;
+bool batteryVoltageFilterInitialized = false;
 const uint8_t BUZZER_PIN = 11; // D11 logic output to the active buzzer module I/O pin
 
 const uint32_t WATCHDOG_TIMEOUT_MS = 850;
@@ -43,7 +45,7 @@ const uint16_t OBSTACLE_STOP_DISTANCE_CM = 25;
 const uint16_t OBSTACLE_RELEASE_DISTANCE_CM = 30;
 const uint32_t ULTRASONIC_INTERVAL_MS = 70;
 const uint32_t ULTRASONIC_TIMEOUT_US = 25000UL;
-const uint32_t ULTRASONIC_FRESH_MS = 250UL;
+const uint32_t ULTRASONIC_FRESH_MS = 400UL;
 const uint8_t MAX_FRAME_LENGTH = 79;
 
 enum UltrasonicPhase : uint8_t {
@@ -305,11 +307,14 @@ void sendWatchdogStatus() {
 
 #if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
 uint32_t readBatteryVoltageMillivolts() {
+  // Discard the first ADC conversion, then average 32 samples to reduce
+  // switching noise from the motor driver and the 5V regulator.
+  (void)analogRead(BATTERY_SENSE_PIN);
   uint32_t total = 0;
-  for (uint8_t sample = 0; sample < 16; ++sample) {
+  for (uint8_t sample = 0; sample < 32; ++sample) {
     total += (uint16_t)analogRead(BATTERY_SENSE_PIN);
   }
-  const uint16_t raw = (uint16_t)((total + 8UL) / 16UL);
+  const uint16_t raw = (uint16_t)((total + 16UL) / 32UL);
   if (raw <= 1U || raw >= 1022U) return 0UL;
 
   const uint32_t adcPinMillivolts =
@@ -322,10 +327,23 @@ uint32_t readBatteryVoltageMillivolts() {
 }
 
 void sendBatteryVoltageTelemetry() {
-  const uint32_t millivolts = readBatteryVoltageMillivolts();
-  if (millivolts == 0UL) return;
+  const uint32_t measuredMillivolts = readBatteryVoltageMillivolts();
+  if (measuredMillivolts == 0UL) return;
+
+  // Keep the actual averaged voltage for display, but low-pass the SOC input
+  // so motor-start voltage sag does not make the battery percentage jump.
+  if (!batteryVoltageFilterInitialized) {
+    batteryVoltageFilteredMv = measuredMillivolts;
+    batteryVoltageFilterInitialized = true;
+  } else {
+    batteryVoltageFilteredMv =
+        (batteryVoltageFilteredMv * 3UL + measuredMillivolts + 2UL) / 4UL;
+  }
+
   HC05.print(F("rb2,voltage,"));
-  HC05.println(millivolts);
+  HC05.print(measuredMillivolts);
+  HC05.print(',');
+  HC05.println(batteryVoltageFilteredMv);
 }
 #endif
 
@@ -338,18 +356,12 @@ void updateObstacleInterlockFromDistance() {
   const bool distanceFresh = ultrasonicDistanceValid &&
       (uint32_t)(millis() - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
 
-  // Fail closed while automatic safety is enabled: no echo, invalid echo, or
-  // stale telemetry must never be interpreted as a clear path. Cancel any
-  // forward target and keep the latch until a fresh safe reading arrives.
+  // No echo / no valid sample means there is no measured near obstacle.
+  // Do not hold a forward lock solely because the sensor reports "-- cm".
+  // If a previous close-range latch is cleared by a missing reading, the
+  // cancelled drive target remains zero; a fresh operator command is required.
   if (!distanceFresh) {
-    if (!obstacleStopLatched) {
-      obstacleStopLatched = true;
-      if (requestedLeft > 0 || requestedRight > 0) {
-        requestedLeft = 0;
-        requestedRight = 0;
-        updateDriveOutputs();
-      }
-    }
+    obstacleStopLatched = false;
     return;
   }
 
@@ -392,7 +404,7 @@ void publishUltrasonicMeasurement(uint16_t centimeters, bool valid) {
     ultrasonicDistanceCm = centimeters;
     lastDistanceAtMs = millis();
   }
-  // Re-evaluate on invalid/no-echo samples too; enabled safety fails closed.
+  // Re-evaluate on invalid/no-echo samples; no echo clears the proximity latch.
   updateObstacleInterlockFromDistance();
 }
 
