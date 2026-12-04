@@ -1,59 +1,81 @@
-# P6 hardware wiring — HC-SR04 + active buzzer module
+# ROBOCAR P6 — sơ đồ đấu dây HC-SR04 và còi active 3 chân
 
-This wiring sheet follows the current P6 firmware pin map. It covers only the low-voltage sensor and a specific kind of active buzzer module; it does not replace review of the motor driver or battery wiring.
+Tài liệu này bám theo pin map của firmware P6 hiện tại trên Arduino UNO. Còi của người dùng có ba chân ghi **5V, GND, I/O**; trong firmware, I/O được điều khiển từ D11 ở mức HIGH/LOW (active-HIGH mặc định).
 
-## 1. Pin map verified against the firmware
+## 1. HC-SR04
 
-| Arduino UNO | Device | Connection |
+| Chân trên HC-SR04 | Nối tới | Ghi chú |
 |---|---|---|
-| 5V | HC-SR04 | VCC |
-| D12 | HC-SR04 | TRIG |
-| D2 | HC-SR04 | ECHO |
-| GND | HC-SR04 | GND |
-| D11 | Active buzzer logic module | SIG / IN |
-| 5V | Active buzzer logic module | VCC / + |
-| GND | Active buzzer logic module | GND / − |
-| D4 / D3 | HC-05 | RX / TX in firmware's SoftwareSerial constructor order |
-| D5, D6, D7 | L298N | ENA, IN1, IN2 |
-| D8, D9, D10 | L298N | IN3, IN4, ENB |
-| A0 | Battery divider | Sense output |
+| VCC | Arduino UNO 5V | Nguồn 5V ổn định |
+| TRIG | Arduino D12 | Xung kích đo |
+| ECHO | Arduino D2 | Tín hiệu phản hồi |
+| GND | GND chung | Có thể lấy GND ở UNO hoặc cọc GND L298N nếu hai bo đã nối chung mass |
 
-**HC-SR04:** connect VCC to regulated 5V, TRIG to D12, ECHO to D2, and GND to common ground. The Uno is a 5V-logic board, matching the common 5V HC-SR04 variant. Do not copy this direct ECHO connection to a 3.3V-only controller.
+UNO là logic 5V, phù hợp với HC-SR04 loại 5V thông dụng. Không dùng cách nối ECHO trực tiếp này cho board chỉ chịu logic 3.3V.
 
-## 2. Active buzzer module supported by this firmware build
+## 2. Còi active module 3 chân — 5V / GND / I/O
 
-The firmware is configured for a **3-pin active buzzer module with a documented logic input and onboard driver**, labelled:
+| Chân trên module còi | Nối tới | Ghi chú |
+|---|---|---|
+| 5V | Arduino UNO 5V | Chỉ dùng khi nhãn/tài liệu module xác nhận nguồn 5V |
+| GND | GND chung | GND UNO hoặc GND L298N đều được nếu đã thông mass với nhau |
+| I/O | Arduino D11 | Tín hiệu điều khiển còi |
 
-- SIG / IN
-- VCC / +
-- GND / −
+Firmware hiện tại đặt `ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1` và `ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL HIGH`: D11 HIGH = bật còi, D11 LOW = tắt còi. App gửi xung còi thủ công 220 ms; cảnh báo khoảng cách theo nhịp chỉ phát khi chế độ tự động an toàn vật cản được bật.
 
-Connect SIG/IN → D11, VCC/+ → regulated 5V, and GND/− → Arduino GND. The module and Uno must share ground. The module must explicitly support 5V supply and a 5V logic input.
+**Lưu ý về chân I/O:** cách nối trên dành cho module active có mạch dao động/driver tích hợp và đầu I/O nhận logic 5V. Nếu tài liệu của module ghi I/O active-LOW, cần đổi cấu hình firmware và build lại trước khi dùng. Không nối I/O vào chân 5V cố định; I/O phải đi về D11.
 
-The firmware defaults to active-HIGH: D11 HIGH = sound, D11 LOW = silent. If the exact module documentation confirms active-LOW, change `ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL HIGH` to `LOW` in the sketch and rebuild.
+## 3. Lấy 5V ở Arduino hay L298N? GND có thể lấy ở đâu?
 
-**Do not assume every 3-pin buzzer board has this pinout.** Some KY-012-style boards label their pins S / NC / −; the middle pin is not VCC on that variant. A bare 2-wire buzzer or the previously recovered motherboard sounder is not covered by this diagram. Do not connect those parts directly to D11. Identify the exact board and its input/current specification first.
+### GND
 
-An active buzzer has a built-in oscillator and fixed pitch. This firmware therefore uses simple ON/OFF pulses rather than a 2.4 kHz Timer2 waveform. The app's manual horn pulse is 220 ms. When automatic obstacle safety is enabled, the firmware also makes 60 ms warning pulses at approximately 800 / 420 / 230 / 140 ms intervals as the measured distance moves into nearer ranges.
+GND là mass tham chiếu chung. Nếu Arduino UNO và L298N đã có dây GND nối với nhau, có thể lấy GND cho HC-SR04/còi ở cọc GND của UNO **hoặc** cọc GND của L298N. Chọn điểm thuận tiện, nhưng phải chắc chắn chúng thực sự nối chung. Nếu hai bo chưa nối GND, cần nối GND chung trước khi tín hiệu I/O/Trig/Echo hoạt động ổn định.
 
-## 3. Existing firmware pin assignments that must not be reused
+### 5V
 
-- HC-05: D4 (software RX), D3 (software TX), 9600 baud.
-- L298N: ENA D5, IN1 D6, IN2 D7, IN3 D8, IN4 D9, ENB D10.
-- Battery divider sense: A0.
-- Active buzzer logic: D11.
-- HC-SR04: TRIG D12, ECHO D2.
+**Khuyến nghị cho cách đấu này: lấy 5V từ chân 5V của Arduino UNO** (khi UNO đang được cấp bởi USB hoặc nguồn đầu vào được điều chỉnh đúng), hoặc từ một bộ nguồn 5V ổn áp riêng đủ dòng; tất cả GND vẫn phải nối chung.
 
-Do not move these wires without changing the firmware and checking the pin conflicts.
+**Không mặc định cọc +5V trên L298N luôn là đầu ra.** Trên nhiều module L298N phổ biến:
+- Jumper `5V-EN`/regulator đang cắm: bộ ổn áp trên module hoạt động và cọc +5V thường là **đầu ra** của regulator.
+- Jumper này tháo: regulator bị ngắt và cọc +5V thường trở thành **đầu vào 5V logic** cho L298N.
+- Cách bố trí/định tuyến có thể khác theo phiên bản bo; phải đọc chữ in trên đúng bo của mày.
 
-## 4. Safe connection order
+Không nối song song cọc +5V đầu ra của L298N với chân 5V đang được cấp từ USB/regulator của Arduino — hai nguồn 5V có thể đẩy ngược vào nhau. Vì chưa xác nhận phiên bản L298N và trạng thái jumper của bo mày, **đừng lấy 5V từ L298N trong sơ đồ này**. Dùng UNO 5V là cách đơn giản hơn.
 
-1. Turn off and disconnect USB and motor/battery power before moving any wire.
-2. Read the labels printed on the sensor and buzzer board. Do not infer pin order from the board's physical orientation.
-3. Connect the sensor and supported active-buzzer module only after confirming their exact pin labels and 5V ratings.
-4. Check for loose strands and shorts; have an experienced adult review the low-voltage wiring before power is restored.
-5. Test the sensor reading and horn with the drive wheels clear of the surface and the physical stop method available. Do not treat a blank/no-echo reading as proof that the path is clear.
+Không cấp nguồn motor từ chân 5V Arduino. Không thay đổi dây nguồn động cơ hoặc cọc motor chỉ dựa trên sơ đồ tín hiệu này.
 
-## 5. What CI does and does not verify
+## 4. Các chân tín hiệu khác theo firmware hiện tại
 
-CI compiles the Android app and Arduino UNO firmware. It does not identify the physical buzzer module, confirm its polarity/current, verify the actual wiring, or prove the sensor's stopping distance on the assembled vehicle.
+| Arduino UNO | Kết nối trên phần cứng | Chức năng |
+|---|---|---|
+| D3 | HC-05 RXD | Arduino SoftwareSerial TX |
+| D4 | HC-05 TXD | Arduino SoftwareSerial RX |
+| D5 | L298N ENA | PWM tốc độ Motor A |
+| D6 | L298N IN1 | Chiều Motor A |
+| D7 | L298N IN2 | Chiều Motor A |
+| D8 | L298N IN3 | Chiều Motor B |
+| D9 | L298N IN4 | Chiều Motor B |
+| D10 | L298N ENB | PWM tốc độ Motor B |
+| D11 | Còi I/O | Tín hiệu còi active |
+| D12 | HC-SR04 TRIG | Kích đo |
+| D2 | HC-SR04 ECHO | Phản hồi đo |
+| A0 | Điểm lấy mẫu bộ chia áp pin hiện có | Đo điện áp pin |
+
+Vì firmware dùng D5 và D10 cho PWM ENA/ENB, hai jumper ENA/ENB trên module L298N phải ở cấu hình cho phép Arduino điều khiển chân EN (thường là tháo jumper ENA và ENB). Chỉ kiểm tra/thay jumper khi đã ngắt toàn bộ nguồn.
+
+Với HC-05, D4 là RX của Arduino nên nối tới TXD của HC-05; D3 là TX của Arduino nên nối tới RXD của HC-05. Kiểm tra loại breakout HC-05 và mức logic đầu RXD theo tài liệu module; không mặc định mọi bo HC-05 có cùng mạch chia áp.
+
+A0 phải giữ đúng điểm lấy mẫu của bộ chia áp hiện có trong firmware (4.95 kΩ / 4.97 kΩ). Không nối pin A0 trực tiếp vào pack pin.
+
+## 5. Trình tự kiểm tra an toàn
+
+1. Tắt và tháo USB cùng nguồn động cơ trước khi cắm/rút dây.
+2. Đọc đúng nhãn 5V, GND, I/O trên module còi; không dựa vào thứ tự chân theo hình dáng.
+3. Nối dây tín hiệu D11, D12, D2 và nguồn 5V/GND theo bảng. Kiểm tra không chập 5V-GND.
+4. Nhờ người lớn có kinh nghiệm kiểm tra nguồn và dây trước khi cấp điện.
+5. Khi thử còi/cảm biến, đặt xe đứng yên, bánh xe không chạm mặt đất và giữ cách dừng khẩn cấp sẵn sàng.
+6. Nếu khoảng cách hiện `-- cm` hoặc `ĐANG ĐO`, coi như cảm biến chưa có số đo hợp lệ; không coi đó là đường phía trước đang trống.
+
+## 6. Giới hạn xác minh
+
+GitHub Actions biên dịch app Android và firmware Arduino UNO; CI không thể xác nhận trạng thái jumper L298N, điện áp thực tế, cực tính I/O, dòng tiêu thụ của module còi, chất lượng echo HC-SR04 hoặc hoạt động thực tế trên xe. Các mục này cần đối chiếu đúng phần cứng và kiểm tra có giám sát.
