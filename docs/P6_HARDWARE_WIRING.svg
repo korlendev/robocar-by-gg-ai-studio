@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1050" viewBox="0 0 1600 1050" role="img" aria-labelledby="title desc">
 <title id="title">ROBOCAR P6 wiring map for HC-SR04 and active buzzer module</title>
-<desc id="desc">Verified wiring assignments from the P6 firmware: HC-SR04 VCC to 5V, TRIG to D12, ECHO to D2, GND to GND; three-pin logic-input active buzzer module SIG to D11, VCC to 5V and GND to GND.</desc>
+<desc id="desc">Verified wiring assignments from the P6 firmware: HC-SR04 VCC to 5V, TRIG to D12, ECHO to D2, GND to GND; three-pin active buzzer module I/O to D11, 5V to regulated Arduino 5V and GND to common ground.</desc>
 <defs>
 <style>
 .bg{fill:#080d16}.panel{fill:#111a29;stroke:#34465d;stroke-width:2}.inner{fill:#0b1421;stroke:#25384f;stroke-width:1.5}
@@ -36,11 +36,11 @@
 <rect x="870" y="280" width="630" height="72" rx="12" class="inner"/>
 <text x="900" y="326" class="lab">MODULE PIN</text><text x="1370" y="326" text-anchor="middle" class="lab">ARDUINO UNO</text>
 <g>
-<rect x="870" y="365" width="630" height="62" rx="10" class="inner"/><text x="905" y="405" class="pin">SIG / IN</text><path d="M1080 396 H1280" class="line purple" fill="none"/><rect x="1330" y="379" width="125" height="35" rx="8" class="purple"/><text x="1392" y="403" text-anchor="middle" class="chip">D11</text>
-<rect x="870" y="438" width="630" height="62" rx="10" class="inner"/><text x="905" y="478" class="pin">VCC / +</text><path d="M1080 469 H1280" class="line red" fill="none"/><rect x="1330" y="452" width="125" height="35" rx="8" class="red"/><text x="1392" y="476" text-anchor="middle" class="chip">5V</text>
-<rect x="870" y="511" width="630" height="62" rx="10" class="inner"/><text x="905" y="551" class="pin">GND / −</text><path d="M1080 542 H1280" class="line grey" fill="none"/><rect x="1330" y="525" width="125" height="35" rx="8" class="grey"/><text x="1392" y="549" text-anchor="middle" class="chip">GND</text>
+<rect x="870" y="365" width="630" height="62" rx="10" class="inner"/><text x="905" y="405" class="pin">I/O</text><path d="M1080 396 H1280" class="line purple" fill="none"/><rect x="1330" y="379" width="125" height="35" rx="8" class="purple"/><text x="1392" y="403" text-anchor="middle" class="chip">D11</text>
+<rect x="870" y="438" width="630" height="62" rx="10" class="inner"/><text x="905" y="478" class="pin">5V</text><path d="M1080 469 H1280" class="line red" fill="none"/><rect x="1330" y="452" width="125" height="35" rx="8" class="red"/><text x="1392" y="476" text-anchor="middle" class="chip">5V</text>
+<rect x="870" y="511" width="630" height="62" rx="10" class="inner"/><text x="905" y="551" class="pin">GND</text><path d="M1080 542 H1280" class="line grey" fill="none"/><rect x="1330" y="525" width="125" height="35" rx="8" class="grey"/><text x="1392" y="549" text-anchor="middle" class="chip">GND</text>
 <rect x="870" y="584" width="630" height="62" rx="10" fill="#211b34" stroke="#8b5cf6" stroke-width="1.5"/>
-<text x="900" y="623" class="small">Default logic: HIGH = ON · LOW = OFF</text>
+<text x="900" y="623" class="small">I/O default: HIGH = ON · LOW = OFF</text>
 </g>
 
 <!-- Uno pin map -->
@@ -56,6 +56,6 @@
 <rect x="1230" y="805" width="270" height="70" rx="12" class="inner"/>
 <text x="1260" y="850" class="pin">D11 / D12 / D2</text><text x="1260" y="907" class="small">Buzzer / TRIG / ECHO</text>
 </g>
-<text x="100" y="930" class="note">Power OFF before wiring. Share GND. Do not copy this 5V ECHO wiring to a 3.3V-only controller.</text>
-<text x="100" y="960" class="small">S / NC / − buzzer boards and bare 2-wire sounders are NOT covered by the active-module connection above.</text>
+<text x="100" y="930" class="note">Power OFF before wiring. Use UNO 5V; all grounds must be common.</text>
+<text x="100" y="960" class="small">L298N +5V depends on its 5V-EN jumper; do not parallel two 5V outputs. Verify your board.</text>
 </svg>
