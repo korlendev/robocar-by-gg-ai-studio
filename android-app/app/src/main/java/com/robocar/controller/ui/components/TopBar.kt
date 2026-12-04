@@ -91,7 +91,7 @@ fun RobocarTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Left: Title + v1.0 + MOCK MODE indicator
+                // Left: Title + app version + MOCK MODE indicator
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 3.dp else 5.dp)
@@ -115,7 +115,7 @@ fun RobocarTopBar(
                         border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.35f))
                     ) {
                         Text(
-                            text = "v1.0",
+                            text = "v0.8.1",
                             fontFamily = FontFamily.Monospace,
                             fontSize = if (isCompactWidth) 8.sp else 9.sp,
                             fontWeight = FontWeight.Bold,
