@@ -281,7 +281,11 @@ class RobocarViewModel(
                         )
                     )
                 }
-                val socketFailure = !transport.isMock && event.state == ConnectionState.ERROR
+                val socketFailure = !transport.isMock && (
+                    event.state == ConnectionState.ERROR ||
+                        event.reason?.contains("Write failure", ignoreCase = true) == true ||
+                        event.reason?.contains("Remote HC-05 closed", ignoreCase = true) == true
+                )
                 appendLog(
                     if (socketFailure) LogCategory.ERROR else LogCategory.LINK,
                     when {
@@ -297,7 +301,8 @@ class RobocarViewModel(
                 )
                 val peerStreamClosed = event.reason?.let {
                     it.contains("RFCOMM read failed", ignoreCase = true) ||
-                        it.contains("Remote HC-05 closed the RFCOMM stream", ignoreCase = true)
+                        it.contains("Remote HC-05 closed the RFCOMM stream", ignoreCase = true) ||
+                        it.contains("Write failure", ignoreCase = true)
                 } == true
                 if (!transport.isMock && peerStreamClosed) {
                     val address = _uiState.value.settings.selectedDeviceAddress
