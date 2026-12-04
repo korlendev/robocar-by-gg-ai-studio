@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.robocar.controller.domain.battery.TwoCellLiIonChargeEstimator
 import com.robocar.controller.domain.model.DifferentialCommand
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BorderSlate
@@ -69,6 +69,12 @@ fun SpeedometerGauge(
     isEmergencyStopped: Boolean,
     isVi: Boolean,
     isMockMode: Boolean,
+    batteryVoltageMv: Int? = null,
+    isBatteryVoltageSupported: Boolean = false,
+    obstacleDistanceCm: Int? = null,
+    isDistanceSensorSupported: Boolean = false,
+    isObstacleDetected: Boolean = false,
+    obstacleSafetyEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val displayLimitPercent = targetLimitPercent.coerceIn(0, 100).toFloat()
@@ -91,6 +97,42 @@ fun SpeedometerGauge(
 
     val shownPercent = animatedLive.roundToInt().coerceIn(0, 100)
     val liveColor = resolveSpeedColor(animatedLive, isEmergencyStopped)
+    val batteryLive = !isMockMode && isBatteryVoltageSupported && batteryVoltageMv != null
+    val estimatedBatteryPercent = if (batteryLive) {
+        batteryVoltageMv?.let(TwoCellLiIonChargeEstimator::estimatePercent)
+    } else {
+        null
+    }
+    val batteryVoltageLabel = when {
+        isMockMode -> if (isVi) "DEMO" else "DEMO"
+        !isBatteryVoltageSupported -> if (isVi) "TẮT" else "OFF"
+        batteryVoltageMv == null -> if (isVi) "CHỜ" else "WAIT"
+        else -> {
+            val centivolts = (batteryVoltageMv + 5) / 10
+            (centivolts / 100).toString() + "." +
+                (centivolts % 100).toString().padStart(2, '0') + "V"
+        }
+    }
+    val distanceAccent = when {
+        isMockMode || !isDistanceSensorSupported || obstacleDistanceCm == null -> StatusAmber
+        obstacleSafetyEnabled && isObstacleDetected -> SafetyCrimson
+        obstacleDistanceCm <= 60 -> StatusAmber
+        else -> Color(0xFF4ADE80)
+    }
+    val distanceValueLabel = when {
+        isMockMode -> "--"
+        !isDistanceSensorSupported || obstacleDistanceCm == null -> "--"
+        else -> "$obstacleDistanceCm cm"
+    }
+    val distanceStatusLabel = when {
+        isMockMode -> if (isVi) "MÔ PHỎNG" else "DEMO"
+        !isDistanceSensorSupported -> if (isVi) "TẮT" else "OFF"
+        obstacleSafetyEnabled && isObstacleDetected -> if (isVi) "KHÓA TIẾN" else "LOCKED"
+        obstacleDistanceCm == null -> if (isVi) "CHỜ TÍN HIỆU" else "WAITING"
+        !obstacleSafetyEnabled -> if (isVi) "CHỈ ĐO" else "MONITOR"
+        obstacleDistanceCm <= 60 -> if (isVi) "CẢNH BÁO" else "CAUTION"
+        else -> if (isVi) "AN TOÀN" else "CLEAR"
+    }
     val textMeasurer = rememberTextMeasurer()
 
     Surface(
@@ -340,11 +382,11 @@ fun SpeedometerGauge(
 
                 }
 
-                // Vertical Divider + Compact Output Readout
+                // One compact readout rail keeps battery and distance inside the speed panel.
                 Row(
                     modifier = Modifier
-                        .height(IntrinsicSize.Min)
-                        .widthIn(min = 64.dp),
+                        .fillMaxHeight()
+                        .width(104.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -354,35 +396,110 @@ fun SpeedometerGauge(
                             .background(BorderSlate)
                     )
                     Column(
-                        modifier = Modifier.padding(start = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(1f)
+                            .padding(start = 7.dp, end = 2.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        Text(
-                            text = if (isVi) "ĐẦU RA" else "OUTPUT",
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF94A3B8),
-                            maxLines = 1
-                        )
-                        Row(verticalAlignment = Alignment.Bottom) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "$shownPercent",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
-                                color = if (isEmergencyStopped) SafetyCrimson else Color(0xFFF8FAFC),
-                                lineHeight = 18.sp
+                                text = if (isVi) "ĐẦU RA" else "OUTPUT",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1
+                            )
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = "$shownPercent",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (isEmergencyStopped) SafetyCrimson else Color(0xFFF8FAFC),
+                                    lineHeight = 18.sp
+                                )
+                                Text(
+                                    text = "%",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isEmergencyStopped) SafetyCrimson else AccentCyan,
+                                    modifier = Modifier.padding(start = 1.dp, bottom = 1.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(BorderSlate)
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = if (isVi) "PIN" else "BATTERY",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1
                             )
                             Text(
-                                text = "%",
+                                text = estimatedBatteryPercent?.let { "$it%" } ?: "--%",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isEmergencyStopped) SafetyCrimson else AccentCyan,
-                                modifier = Modifier.padding(start = 1.dp, bottom = 1.dp)
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (batteryLive) Color(0xFFE6FCFF) else StatusAmber,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = batteryVoltageLabel,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFCBD5E1),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(BorderSlate)
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = if (isVi) "KHOẢNG CÁCH" else "DISTANCE",
+                                fontSize = 7.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                            Text(
+                                text = distanceValueLabel,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                                color = distanceAccent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = distanceStatusLabel,
+                                fontSize = 7.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = distanceAccent.copy(alpha = 0.9f),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
                     }
                 }
             }
