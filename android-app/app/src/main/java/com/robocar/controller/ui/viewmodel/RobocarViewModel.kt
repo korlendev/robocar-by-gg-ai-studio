@@ -42,7 +42,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
-private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 1000L
+private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 2500L
+private const val DISTANCE_POLL_INTERVAL_MS = 700L
 
 data class RobocarUiState(
     val isMockMode: Boolean = true,
@@ -116,6 +117,7 @@ class RobocarViewModel(
     private var negotiationTimeoutJob: Job? = null
     private var lastV2ResponseAtMs: Long = 0L
     private var lastBatteryPollAtMs: Long = 0L
+    private var lastDistancePollAtMs: Long = 0L
 
     init {
         appendLog(
@@ -335,6 +337,7 @@ class RobocarViewModel(
                             )
                         }
                         lastBatteryPollAtMs = 0L
+                        lastDistancePollAtMs = 0L
                         startV2Heartbeat()
                     }
                 }
@@ -454,10 +457,15 @@ class RobocarViewModel(
                     } else {
                         "No live drive frame has been recorded in this connection yet."
                     }
+                    val byteDiagnostic = if (message.code.startsWith("INVALID_CHARACTER_0x")) {
+                        " The app rejects non-ASCII outbound frames before writing and sends US-ASCII only. A byte such as 0xC4 is not a valid app protocol character; if repeated, inspect HC-05 UART signal level/wiring, shared ground, baud configuration, supply stability, and ensure only one controller is connected."
+                    } else {
+                        " Android validates outbound P6 frames as printable ASCII and writes US-ASCII."
+                    }
                     appendLog(
                         LogCategory.ERROR,
                         "P6 firmware rejected a frame: ${message.code}",
-                        "Received: ${line.trim()}. $driveContext Android validates outbound P6 frames as printable ASCII and writes US-ASCII. App locked drive commands and requested STOP."
+                        "Received: ${line.trim()}. $driveContext$byteDiagnostic App locked drive commands and requested STOP."
                     )
                     requestV2Stop("protocol error ${message.code}")
                 }
@@ -875,7 +883,7 @@ class RobocarViewModel(
             while (_uiState.value.connectionState == ConnectionState.CONNECTED &&
                 _uiState.value.isProtocolReady
             ) {
-                delay(350)
+                delay(350L)
                 if (_uiState.value.connectionState != ConnectionState.CONNECTED ||
                     !_uiState.value.isProtocolReady
                 ) break
@@ -910,7 +918,10 @@ class RobocarViewModel(
                     }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
                         .onFailure { err -> appendLog(LogCategory.ERROR, "Battery voltage request failed", err.message) }
                 }
-                if (_uiState.value.isDistanceSensorSupported) {
+                if (_uiState.value.isDistanceSensorSupported &&
+                    nowMs - lastDistancePollAtMs >= DISTANCE_POLL_INTERVAL_MS
+                ) {
+                    lastDistancePollAtMs = nowMs
                     runCatching {
                         writeV2Frame(requireProtocolReady = true, deferIfDrivePending = true) {
                             v2Codec.encode(OutboundIntent.DistanceRequest)
