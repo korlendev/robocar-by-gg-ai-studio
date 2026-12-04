@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
@@ -74,8 +75,8 @@ fun ActivityLogScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -86,7 +87,7 @@ fun ActivityLogScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -198,7 +199,7 @@ fun ActivityLogScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(filteredLogs, key = { it.id }) { entry ->
                     ActivityLogRow(entry = entry)
@@ -216,8 +217,8 @@ fun ActivityLogScreen(
                 .clickable { showDiagnostics = !showDiagnostics }
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -253,9 +254,9 @@ fun ActivityLogScreen(
                             }
                         } else {
                             if (isVi) {
-                                "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · watchdog firmware 1250 ms. Không có telemetry cảm biến."
+                                "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat 350 ms · watchdog firmware 850 ms · timeout app 1700 ms. Telemetry theo capability."
                             } else {
-                                "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · heartbeat · 1250 ms firmware watchdog. No sensor telemetry."
+                                "ROBOCAR Protocol v2: rb2 frames · READY/ACK/PONG · 350 ms heartbeat · 850 ms firmware watchdog · 1700 ms app timeout. Telemetry follows capabilities."
                             }
                         },
                         fontSize = 11.sp,
@@ -264,9 +265,9 @@ fun ActivityLogScreen(
                     if (state.isRobocarV2Mode || state.isMockMode) {
                         Text(
                             text = if (isVi) {
-                                "P6 có watchdog 1250 ms khi mất frame hợp lệ. STOP vẫn là lệnh phần mềm, không thay thế ngắt nguồn vật lý."
+                                "P6 dừng hai đầu ra motor sau 850 ms không nhận frame hợp lệ. App khóa lái sau 1700 ms mất ACK/PONG. STOP không thay thế ngắt nguồn vật lý."
                             } else {
-                                "P6 firmware watchdog stops outputs after 1250 ms without valid frames. STOP remains software control, not a physical power cutoff."
+                                "P6 firmware stops both motor outputs after 850 ms without a valid frame. The app locks drive after 1700 ms without ACK/PONG. STOP is not a physical power cutoff."
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -295,9 +296,9 @@ private fun ActivityLogRow(entry: LogEntry) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
@@ -305,7 +306,7 @@ private fun ActivityLogRow(entry: LogEntry) {
                 border = BorderStroke(1.dp, style.accent.copy(alpha = 0.6f))
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -325,19 +326,28 @@ private fun ActivityLogRow(entry: LogEntry) {
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            var expanded by remember(entry.id) { mutableStateOf(false) }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { expanded = !expanded }
+            ) {
                 Text(
                     text = entry.summary,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFF1F5F9)
+                    color = Color(0xFFF1F5F9),
+                    maxLines = if (expanded) 3 else 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (!entry.detail.isNullOrBlank()) {
                     Text(
                         text = entry.detail,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = Color(0xFF94A3B8)
+                        color = Color(0xFF94A3B8),
+                        maxLines = if (expanded) 8 else 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -345,7 +355,7 @@ private fun ActivityLogRow(entry: LogEntry) {
             Text(
                 text = timeText,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 color = Color(0xFF64748B)
             )
         }
