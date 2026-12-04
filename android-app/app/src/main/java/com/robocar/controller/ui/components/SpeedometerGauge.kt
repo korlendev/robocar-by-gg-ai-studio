@@ -400,7 +400,7 @@ fun SpeedometerGauge(
                             .fillMaxHeight()
                             .weight(1f)
                             .padding(start = 7.dp, end = 1.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         // Output percentage stays at the top of the telemetry rail.
                         Row(
@@ -446,7 +446,7 @@ fun SpeedometerGauge(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(39.dp),
+                                .height(32.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -505,7 +505,7 @@ fun SpeedometerGauge(
                             AnimatedBatteryGlyph(
                                 percent = estimatedBatteryPercent,
                                 tint = batteryAccent,
-                                modifier = Modifier.size(width = 32.dp, height = 21.dp)
+                                modifier = Modifier.size(width = 30.dp, height = 18.dp)
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
