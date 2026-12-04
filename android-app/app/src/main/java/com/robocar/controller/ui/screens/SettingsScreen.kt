@@ -385,7 +385,7 @@ private fun TrimAndResetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isVi) "Phát triển bởi KorlenDev · v1.0" else "Dev by KorlenDev · v1.0",
+                        text = if (isVi) "Phát triển bởi KorlenDev · v0.8.1" else "Dev by KorlenDev · v0.8.1",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
