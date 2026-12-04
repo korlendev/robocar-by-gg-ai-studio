@@ -73,10 +73,14 @@ class RobocarV2ProtocolCodec {
             }
             "voltage" -> {
                 val millivolts = parts.getOrNull(2)?.toIntOrNull()
-                if (parts.size != 3 || millivolts == null || millivolts !in 0..20_000) {
+                val filteredMillivolts = parts.getOrNull(3)?.toIntOrNull() ?: millivolts
+                if (parts.size !in 3..4 ||
+                    millivolts == null || millivolts !in 0..20_000 ||
+                    filteredMillivolts == null || filteredMillivolts !in 0..20_000
+                ) {
                     InboundMessage.Error("MALFORMED_VOLTAGE")
                 } else {
-                    InboundMessage.Voltage(millivolts)
+                    InboundMessage.Voltage(millivolts, filteredMillivolts)
                 }
             }
             "distance" -> {
