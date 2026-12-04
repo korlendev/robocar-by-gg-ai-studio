@@ -23,7 +23,7 @@ sealed interface InboundMessage {
     ) : InboundMessage
     data class Ack(val seq: Int) : InboundMessage
     data class Pong(val seq: Int) : InboundMessage
-    data class Voltage(val millivolts: Int) : InboundMessage
+    data class Voltage(val millivolts: Int, val filteredMillivolts: Int = millivolts) : InboundMessage
     data class Distance(val centimeters: Int?, val obstacleDetected: Boolean) : InboundMessage
     data class Status(
         val firmwareVersion: String,
