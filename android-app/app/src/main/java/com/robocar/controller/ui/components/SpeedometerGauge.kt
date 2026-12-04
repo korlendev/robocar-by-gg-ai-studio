@@ -456,23 +456,35 @@ fun SpeedometerGauge(
                             AnimatedBatteryGlyph(
                                 percent = estimatedBatteryPercent,
                                 tint = batteryAccent,
-                                modifier = Modifier.size(width = 27.dp, height = 17.dp)
+                                modifier = Modifier.size(width = 30.dp, height = 20.dp)
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(0.dp)
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = batteryPercentLabel,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (batteryLive) Color(0xFFE6FCFF) else StatusAmber,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = if (isVi) "PIN" else "BAT",
+                                        fontSize = 7.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF94A3B8),
+                                        maxLines = 1
+                                    )
+                                }
                                 Text(
-                                    text = if (isVi) "PIN $batteryPercentLabel" else "BAT $batteryPercentLabel",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = if (batteryLive) Color(0xFFE6FCFF) else StatusAmber,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Text(
-                                    text = if (batteryLive) "$batteryVoltageLabel · ƯỚC TÍNH" else batteryVoltageLabel,
+                                    text = if (batteryLive) batteryVoltageLabel + " · ƯỚC TÍNH" else batteryVoltageLabel,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 7.sp,
                                     fontWeight = FontWeight.SemiBold,
