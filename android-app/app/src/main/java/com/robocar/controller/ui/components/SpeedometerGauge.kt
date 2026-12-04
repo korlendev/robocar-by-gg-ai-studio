@@ -71,6 +71,7 @@ fun SpeedometerGauge(
     isVi: Boolean,
     isMockMode: Boolean,
     batteryVoltageMv: Int? = null,
+    batterySocVoltageMv: Int? = null,
     isBatteryVoltageSupported: Boolean = false,
     obstacleDistanceCm: Int? = null,
     isDistanceSensorSupported: Boolean = false,
@@ -100,7 +101,7 @@ fun SpeedometerGauge(
     val liveColor = resolveSpeedColor(animatedLive, isEmergencyStopped)
     val batteryLive = !isMockMode && isBatteryVoltageSupported && batteryVoltageMv != null
     val estimatedBatteryPercent = if (batteryLive) {
-        batteryVoltageMv?.let(TwoCellLiIonChargeEstimator::estimatePercent)
+        (batterySocVoltageMv ?: batteryVoltageMv)?.let(TwoCellLiIonChargeEstimator::estimatePercent)
     } else {
         null
     }
