@@ -36,7 +36,7 @@ alphabet.
 | Host → MCU | `rb2,safety,on` / `rb2,safety,off` | Enable or disable the local forward obstacle interlock and distance beeper without reconnecting |
 | MCU → Host | `rb2,distance,cm,blocked` | Distance in cm (0 means no valid echo); blocked is 1 when the forward obstacle interlock is latched |
 | MCU → Host | `rb2,pong,seq` | Keepalive response |
-| MCU → Host | `rb2,voltage,mV` | Battery voltage in millivolts, returned in response to the host request |
+| MCU → Host | `rb2,voltage,measured_mV,filtered_mV` | Battery voltage in millivolts, returned in response to the host request |
 | Host → MCU | `rb2,stop` | Set both channels to zero |
 | Host → MCU | `rb2,stop,alert` | Set both channels to zero and play the error/emergency sound pattern |
 | MCU → Host | `rb2,ack,0` | STOP accepted |
