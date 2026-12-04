@@ -20,8 +20,9 @@ Current version: **0.8.2**.
 ## Firmware
 
 - P6 sketch: `firmware/p6/robocar_p6/robocar_p6.ino`.
-- HC-SR04: VCC → 5V, TRIG → D12, ECHO → D2, GND → GND. The firmware samples it non-blockingly.
-- Active buzzer module supported by this build: I/O → D11, VCC/+ → regulated 5V, GND/− → common GND. This applies only to a 3-pin module with a documented logic input and onboard driver. Active-LOW modules require `ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL LOW` after confirming their datasheet. Modules marked S/NC/− and bare 2-wire sounders are not covered by this wiring; do not connect them directly to D11.
+- HC-SR04: VCC → Arduino UNO 5V, TRIG → D12, ECHO → D2, GND → common GND.
+- Three-pin active buzzer labelled 5V / GND / I/O: 5V → Arduino UNO 5V, GND → common GND, I/O → D11. The current firmware is active-HIGH by default (D11 HIGH = ON). Use this only if the module accepts 5V supply and 5V logic on I/O.
+- GND may be taken from the UNO or L298N GND terminal only when those grounds are electrically connected. The L298N +5V terminal is not always an output: on common boards, 5V-EN installed makes it a regulator output; 5V-EN removed makes it a logic 5V input. Do not tie that regulator output to the Arduino 5V rail. Until the exact L298N board/jumper state is checked, use the UNO regulated 5V pin or a separate regulated 5V rail and keep grounds common.
 - D11 now uses steady logic ON/OFF for the active buzzer's internal oscillator; Timer2/PWM is not used. See `docs/P6_HARDWARE_WIRING.md` and [`docs/P6_HARDWARE_WIRING.svg`](../docs/P6_HARDWARE_WIRING.svg) for the three-pin 5V/GND/I/O buzzer and L298N 5V jumper warning.
 - Full wire specification: `docs/P6_PROTOCOL_V2.md`.
 - Legacy RC Man is not supported by this app. The old firmware file is not overwritten by the P6 sketch and should only be retained as an archive/reference.
