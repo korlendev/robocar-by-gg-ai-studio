@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.battery.TwoCellLiIonChargeEstimator
@@ -614,57 +616,66 @@ private fun DistanceSensorIndicator(
     }
     val statusText = when {
         isMockMode -> if (isVi) "GIẢ LẬP" else "SIMULATED"
-        !isSupported -> if (isVi) "CHƯA CÓ CẢM BIẾN" else "SENSOR NOT ENABLED"
-        obstacleSafetyEnabled && obstacleDetected -> if (isVi) "VẬT CẢN · ĐÃ KHÓA TIẾN" else "OBSTACLE · FORWARD BLOCKED"
-        centimeters == null -> if (isVi) "CHỜ PHẢN HỒI / NGOÀI TẦM" else "NO ECHO / OUT OF RANGE"
-        !obstacleSafetyEnabled -> if (isVi) "CHỈ ĐO KHOẢNG CÁCH · KHÓA TẮT" else "DISTANCE ONLY · INTERLOCK OFF"
+        !isSupported -> if (isVi) "CHƯA HỖ TRỢ" else "SENSOR OFF"
+        obstacleSafetyEnabled && obstacleDetected -> if (isVi) "VẬT CẢN · KHÓA TIẾN" else "OBSTACLE · LOCKED"
+        centimeters == null -> if (isVi) "CHỜ PHẢN HỒI" else "WAITING FOR ECHO"
+        !obstacleSafetyEnabled -> if (isVi) "CHỈ ĐO · KHÓA TẮT" else "DISPLAY ONLY"
         centimeters <= 60 -> if (isVi) "CẢNH BÁO VẬT CẢN" else "OBSTACLE CAUTION"
-        else -> if (isVi) "PHÍA TRƯỚC THÔNG THOÁNG" else "FRONT PATH CLEAR"
+        else -> if (isVi) "ĐƯỜNG THÔNG" else "PATH CLEAR"
     }
 
-    Row(
-        modifier = modifier
-            .height(43.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF091522), Color(0xFF102638), Color(0xFF0B1725))
+    BoxWithConstraints(modifier = modifier) {
+        val compact = maxWidth < 190.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(Color(0xFF091522), Color(0xFF102638), Color(0xFF0B1725))
+                    )
                 )
-            )
-            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(11.dp))
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.width(145.dp)
+                .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(11.dp))
+                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = if (isVi) "KHOẢNG CÁCH" else "DISTANCE",
+                    fontSize = if (compact) 8.sp else 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.35.sp,
+                    color = Color(0xFFE2E8F0),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = statusText,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.05.sp,
+                    color = accent.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
-                text = if (isVi) "KHOẢNG CÁCH TRƯỚC" else "FRONT DISTANCE",
-                fontSize = 9.sp,
+                text = valueText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = if (compact) 11.sp else 14.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 0.65.sp,
-                color = Color(0xFFE2E8F0),
-                maxLines = 1
-            )
-            Text(
-                text = statusText,
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.1.sp,
-                color = accent.copy(alpha = 0.92f),
-                maxLines = 1
+                color = if (live && centimeters != null) accent else Color(0xFFCBD5E1),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(min = 34.dp, max = if (compact) 48.dp else 58.dp)
             )
         }
-        Text(
-            text = valueText,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Black,
-            color = if (live && centimeters != null) accent else Color(0xFF94A3B8),
-            maxLines = 1
-        )
     }
 }
 
@@ -701,79 +712,85 @@ private fun BatteryVoltageIndicator(
     val statusText = when {
         isMockMode -> if (isVi) "GIẢ LẬP" else "SIMULATED"
         !isSupported -> if (isVi) "CHƯA KHẢ DỤNG" else "UNAVAILABLE"
-        millivolts == null -> if (isVi) "ĐANG CHỜ TÍN HIỆU" else "WAITING FOR SIGNAL"
+        millivolts == null -> if (isVi) "CHỜ TÍN HIỆU" else "WAITING FOR SIGNAL"
         else -> if (isVi) "ƯỚC TÍNH · 2S LI-ION" else "ESTIMATE · 2S LI-ION"
     }
 
-    Row(
-        modifier = modifier
-            .height(54.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF091522), Color(0xFF102638), Color(0xFF0B1725))
+    BoxWithConstraints(modifier = modifier) {
+        val compact = maxWidth < 190.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(Color(0xFF091522), Color(0xFF102638), Color(0xFF0B1725))
+                    )
                 )
-            )
-            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(11.dp))
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.width(104.dp)
+                .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(11.dp))
+                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text(
-                text = if (isVi) "ĐIỆN ÁP PIN" else "BATTERY",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.75.sp,
-                color = Color(0xFFE2E8F0),
-                maxLines = 1
-            )
-            Text(
-                text = statusText,
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.15.sp,
-                color = accent.copy(alpha = 0.86f),
-                maxLines = 1
-            )
-        }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = if (isVi) "ĐIỆN ÁP PIN" else "BATTERY",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.45.sp,
+                    color = Color(0xFFE2E8F0),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = statusText,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.05.sp,
+                    color = accent.copy(alpha = 0.86f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-        Box(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            contentAlignment = Alignment.Center
-        ) {
-            AnimatedBatteryCore(
-                tint = accent,
-                chargePercent = estimatedPercent,
-                active = live,
-                modifier = Modifier.size(width = 76.dp, height = 39.dp)
-            )
-        }
+            if (!compact) {
+                AnimatedBatteryCore(
+                    tint = accent,
+                    chargePercent = estimatedPercent,
+                    active = live,
+                    modifier = Modifier.size(width = 34.dp, height = 27.dp)
+                )
+            }
 
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.width(65.dp)
-        ) {
-            Text(
-                text = estimatedPercent?.let { "$it%" } ?: "--%",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Black,
-                color = if (live) Color(0xFFE6FCFF) else accent,
-                maxLines = 1
-            )
-            Text(
-                text = valueText,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF94A3B8),
-                maxLines = 1
-            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.widthIn(min = 38.dp, max = 52.dp)
+            ) {
+                Text(
+                    text = estimatedPercent?.let { "$it%" } ?: "--%",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                    color = if (live) Color(0xFFE6FCFF) else accent,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = valueText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFCBD5E1),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
