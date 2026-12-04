@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -88,7 +90,7 @@ fun DashboardScreen(
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        val useRoomyLayout = maxWidth >= 600.dp && maxWidth >= maxHeight * 1.3f && maxHeight >= 260.dp
+        val useRoomyLayout = maxWidth >= 720.dp && maxWidth >= maxHeight * 1.45f && maxHeight >= 480.dp
 
         if (useRoomyLayout) {
             Column(
@@ -215,8 +217,8 @@ fun DashboardScreen(
                     )
                 }
             }
-        } else {
-            // Compact fallback for narrow/short windows.
+        } else if (maxWidth >= 420.dp && maxWidth >= maxHeight * 1.1f) {
+            // Compact landscape cockpit: controls use the full height while telemetry stays in one readable column.
             Row(
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -305,6 +307,115 @@ fun DashboardScreen(
                         .fillMaxHeight(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    SteeringDeck(
+                        steeringX = state.driveVector.x,
+                        isVi = isVi,
+                        onSteeringChange = onSteeringChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    GearShifter(
+                        activeGear = state.settings.activeGear,
+                        gearSpeeds = gearSpeeds,
+                        isVi = isVi,
+                        onSelectGear = onSelectGear,
+                        enabled = state.isMockMode || state.isRobocarV2Mode,
+                        modifier = Modifier
+                            .width(72.dp)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        } else {
+            // Portrait layout: preserve every control and let the page scroll instead of squeezing text.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RoadSimulationCard(
+                    command = state.command,
+                    limitPercent = state.settings.speedPercent,
+                    isEmergencyStopped = state.isEmergencyStopped,
+                    isVi = isVi,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                )
+                SpeedometerGauge(
+                    command = state.command,
+                    targetLimitPercent = state.settings.speedPercent,
+                    activeGear = state.settings.activeGear,
+                    isEmergencyStopped = state.isEmergencyStopped,
+                    isVi = isVi,
+                    isMockMode = state.isMockMode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(128.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BatteryVoltageIndicator(
+                        isVi = isVi,
+                        isMockMode = state.isMockMode,
+                        isSupported = state.isBatteryVoltageSupported,
+                        millivolts = state.batteryVoltageMv,
+                        modifier = Modifier.weight(1f)
+                    )
+                    DistanceSensorIndicator(
+                        isVi = isVi,
+                        isMockMode = state.isMockMode,
+                        isSupported = state.isDistanceSensorSupported,
+                        centimeters = state.obstacleDistanceCm,
+                        obstacleDetected = state.isObstacleDetected,
+                        obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BeveledHornButton(
+                        enabled = state.connectionState == ConnectionState.CONNECTED &&
+                            state.isProtocolReady && state.isBuzzerSupported && !state.isEmergencyStopped,
+                        label = if (isVi) "CÒI" else "HORN",
+                        onClick = onHorn,
+                        modifier = Modifier.weight(0.72f).fillMaxHeight()
+                    )
+                    BeveledEmergencyStopButton(
+                        isEmergencyStopped = state.isEmergencyStopped,
+                        label = if (state.isEmergencyStopped) {
+                            if (isVi) "MỞ KHÓA" else "RESET"
+                        } else {
+                            if (isVi) "DỪNG KHẨN CẤP" else "EMERGENCY STOP"
+                        },
+                        onClick = onEmergencyStop,
+                        modifier = Modifier.weight(1.28f).fillMaxHeight()
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThrottleDeck(
+                        throttleY = state.driveVector.y,
+                        isVi = isVi,
+                        onThrottleChange = onThrottleChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
                     SteeringDeck(
                         steeringX = state.driveVector.x,
                         isVi = isVi,
