@@ -248,9 +248,9 @@ fun ActivityLogScreen(
                     Text(
                         text = if (state.isMockMode) {
                             if (isVi) {
-                                "Mô phỏng ROBOCAR Protocol v2: frame rb2, READY/ACK/PONG và watchdog 1250 ms. Không gửi lệnh tới phần cứng."
+                                "MOCK: chỉ mô phỏng giao diện và lệnh demo. Không mô phỏng watchdog P6, cảm biến hay còi; không gửi lệnh tới phần cứng."
                             } else {
-                                "ROBOCAR Protocol v2 simulation: rb2 frames, READY/ACK/PONG and 1250 ms watchdog. No hardware transmission."
+                                "MOCK: UI and demo commands only. P6 watchdog, sensors and buzzer are not simulated; no hardware commands are sent."
                             }
                         } else {
                             if (isVi) {
@@ -262,7 +262,7 @@ fun ActivityLogScreen(
                         fontSize = 11.sp,
                         color = Color(0xFFCBD5E1)
                     )
-                    if (state.isRobocarV2Mode || state.isMockMode) {
+                    if (state.isRobocarV2Mode) {
                         Text(
                             text = if (isVi) {
                                 "P6 dừng hai đầu ra motor sau 850 ms không nhận frame hợp lệ. App khóa lái sau 1700 ms mất ACK/PONG. STOP không thay thế ngắt nguồn vật lý."
