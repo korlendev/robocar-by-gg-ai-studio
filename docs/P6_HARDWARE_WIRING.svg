@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="980" viewBox="0 0 1500 980" role="img" aria-labelledby="title desc">
+<title id="title">ROBOCAR P6 wiring diagram: HC-SR04 and active buzzer module</title>
+<desc id="desc">Arduino Uno connections for an HC-SR04 ultrasonic sensor and a three-wire active buzzer module with a logic signal input and onboard driver. D12 to TRIG, D2 to ECHO, D11 to SIG, shared 5 volt and ground rails.</desc>
+<defs>
+  <style>
+    .bg{fill:#080d16}.panel{fill:#111a29;stroke:#30445e;stroke-width:2}.board{fill:#172d2a;stroke:#38bdf8;stroke-width:3}
+    .h1{font:700 34px Arial,sans-serif;fill:#f8fafc}.h2{font:700 24px Arial,sans-serif;fill:#f8fafc}
+    .label{font:600 19px Arial,sans-serif;fill:#e2e8f0}.small{font:500 16px Arial,sans-serif;fill:#aebed1}
+    .pin{font:700 18px monospace;fill:#f8fafc}.warn{font:600 17px Arial,sans-serif;fill:#fcd34d}
+    .wire5{fill:none;stroke:#fb7185;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+    .wireg{fill:none;stroke:#94a3b8;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+    .wirec{fill:none;stroke:#22d3ee;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+    .wireb{fill:none;stroke:#60a5fa;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+    .wirep{fill:none;stroke:#c084fc;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+    .tag{font:700 15px Arial,sans-serif;fill:#07111c}
+  </style>
+</defs>
+<rect class="bg" width="1500" height="980"/>
+<text x="56" y="64" class="h1">ROBOCAR P6 — LOW-VOLTAGE WIRING</text>
+<text x="58" y="100" class="small">Current firmware pin map · HC-SR04 + 3-pin active buzzer logic module</text>
+
+<!-- sensor panel -->
+<rect x="55" y="150" width="390" height="510" rx="22" class="panel"/>
+<text x="85" y="195" class="h2">HC-SR04</text>
+<text x="85" y="228" class="small">Front distance sensor</text>
+<rect x="105" y="275" width="290" height="300" rx="18" fill="#0c2235" stroke="#38bdf8" stroke-width="2"/>
+<circle cx="190" cy="345" r="48" fill="#24364b" stroke="#9ca3af" stroke-width="5"/>
+<circle cx="310" cy="345" r="48" fill="#24364b" stroke="#9ca3af" stroke-width="5"/>
+<circle cx="190" cy="345" r="30" fill="#0a111a" stroke="#64748b" stroke-width="3"/>
+<circle cx="310" cy="345" r="30" fill="#0a111a" stroke="#64748b" stroke-width="3"/>
+<text x="250" y="435" text-anchor="middle" class="label">HC-SR04 MODULE</text>
+<text x="130" y="490" class="pin">VCC</text><text x="130" y="525" class="pin">TRIG</text><text x="130" y="560" class="pin">ECHO</text>
+<text x="320" y="490" class="pin">GND</text>
+
+<!-- uno panel -->
+<rect x="520" y="150" width="460" height="510" rx="24" class="board"/>
+<text x="750" y="205" text-anchor="middle" class="h2">ARDUINO UNO</text>
+<rect x="575" y="250" width="350" height="335" rx="16" fill="#0e1c27" stroke="#64748b" stroke-width="2"/>
+<rect x="690" y="335" width="120" height="120" rx="12" fill="#263645" stroke="#94a3b8" stroke-width="2"/>
+<text x="750" y="402" text-anchor="middle" class="label">ATmega</text>
+<text x="750" y="430" text-anchor="middle" class="label">328P</text>
+<rect x="605" y="270" width="95" height="28" rx="6" fill="#334155"/><text x="652" y="290" text-anchor="middle" class="tag">USB</text>
+<rect x="800" y="270" width="95" height="28" rx="6" fill="#334155"/><text x="847" y="290" text-anchor="middle" class="tag">POWER</text>
+<text x="610" y="505" class="pin">5V</text>
+<text x="610" y="540" class="pin">GND</text>
+<text x="820" y="505" class="pin">D2</text>
+<text x="820" y="540" class="pin">D11</text>
+<text x="820" y="575" class="pin">D12</text>
+<text x="750" y="630" text-anchor="middle" class="small">Use the labels printed on the UNO header</text>
+
+<!-- buzzer panel -->
+<rect x="1055" y="150" width="390" height="510" rx="22" class="panel"/>
+<text x="1085" y="195" class="h2">ACTIVE BUZZER</text>
+<text x="1085" y="228" class="small">Logic-input module only</text>
+<rect x="1110" y="285" width="280" height="250" rx="18" fill="#1e1b34" stroke="#c084fc" stroke-width="2"/>
+<circle cx="1250" cy="375" r="68" fill="#312e49" stroke="#a78bfa" stroke-width="5"/>
+<circle cx="1250" cy="375" r="45" fill="#151326" stroke="#818cf8" stroke-width="3"/>
+<text x="1250" y="475" text-anchor="middle" class="label">BUZZER MODULE</text>
+<text x="1130" y="515" class="pin">SIG / IN</text>
+<text x="1240" y="515" class="pin">VCC / +</text>
+<text x="1350" y="515" class="pin">GND / −</text>
+
+<!-- wire routes from Uno left to sensor -->
+<path class="wire5" d="M575 505 H490 V490 H395"/>
+<path class="wireb" d="M575 540 H475 V525 H395"/>
+<path class="wirec" d="M575 575 H460 V560 H395"/>
+<path class="wireg" d="M925 505 H1000 V490 H1110"/>
+<path class="wirep" d="M925 540 H1015 V515 H1110"/>
+<path class="wireg" d="M925 540 H990 V600 H1405 V555 H1390"/>
+
+<!-- wire labels -->
+<rect x="440" y="455" width="75" height="28" rx="7" fill="#fb7185"/><text x="477" y="475" text-anchor="middle" class="tag">5V</text>
+<rect x="430" y="495" width="84" height="28" rx="7" fill="#60a5fa"/><text x="472" y="515" text-anchor="middle" class="tag">D12</text>
+<rect x="420" y="550" width="65" height="28" rx="7" fill="#22d3ee"/><text x="452" y="570" text-anchor="middle" class="tag">D2</text>
+<rect x="990" y="445" width="68" height="28" rx="7" fill="#c084fc"/><text x="1024" y="465" text-anchor="middle" class="tag">D11</text>
+<rect x="990" y="480" width="68" height="28" rx="7" fill="#fb7185"/><text x="1024" y="500" text-anchor="middle" class="tag">5V</text>
+<rect x="990" y="555" width="75" height="28" rx="7" fill="#94a3b8"/><text x="1027" y="575" text-anchor="middle" class="tag">GND</text>
+
+<!-- concise wire mapping / caveats -->
+<rect x="55" y="700" width="1390" height="220" rx="22" class="panel"/>
+<text x="85" y="750" class="h2">WIRE MAP</text>
+<text x="85" y="790" class="label">HC-SR04: 5V → VCC · D12 → TRIG · D2 → ECHO · GND → GND</text>
+<text x="85" y="830" class="label">Active module: D11 → SIG/IN · 5V → VCC/+ · GND → GND/−</text>
+<text x="85" y="875" class="warn">Only use a 3-pin module with a documented 5V logic input and onboard driver. Verify pin labels before wiring.</text>
+<text x="820" y="750" class="small">Default firmware: active-HIGH (D11 HIGH = ON)</text>
+<text x="820" y="785" class="small">Active-LOW: change the polarity macro only</text>
+<text x="820" y="820" class="small">S / NC / − boards and bare 2-wire buzzers are not this diagram.</text>
+<text x="820" y="855" class="small">Power OFF before connecting; common GND required.</text>
+</svg>
