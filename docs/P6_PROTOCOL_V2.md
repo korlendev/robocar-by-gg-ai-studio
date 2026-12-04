@@ -84,69 +84,62 @@ watchdog remains an independent fallback.
 
 ## Battery voltage telemetry
 
-The firmware samples the battery divider on A0 and answers a host
-`rb2,voltage` request with `rb2,voltage,measured_mV,filtered_mV`. The first
-value is the averaged ADC measurement displayed as the actual Volt line; the
-second is a 3:1 low-pass value used for SOC so motor-load sag does not create
-large instant percentage jumps. The app polls every 2 seconds after READY.
-Calibration uses the recorded divider values: 4,950 ohms on the high side and
-4,970 ohms on the low side, with a nominal 5,000 mV ADC reference. At 8,400 mV
-pack input, the expected ADC input is about 4,208 mV and the ideal divider
-scale factor is 1.99598.
+The firmware samples the battery divider on A0 and answers a host `rb2,voltage`
+request with `rb2,voltage,measured_mV,filtered_mV`. The first value is the
+averaged actual measurement displayed in the Volt line. The second is a 3:1
+low-pass value used for SOC estimation, reducing short voltage-sag jumps when
+motors start. The app polls every 2 seconds after READY.
+
+Calibration uses the recorded divider values: 4,950 ohms high-side and 4,970
+ohms low-side, with a nominal 5,000 mV ADC reference. At an 8,400 mV pack input,
+the expected ADC input is about 4,208 mV and the ideal divider scale factor is
+1.99598. The constant is nominal until compared with a multimeter reading of
+the actual UNO 5V/AVcc rail.
 
 **Voltage telemetry is enabled by default** with
-`ROBOCAR_VOLTAGE_DIVIDER_ENABLED 1`. The app displays the real firmware
-voltage and an explicitly approximate 2S Li-ion state-of-charge estimate.
-The percentage is interpolated from a representative *resting-voltage* 2S
-Li-ion curve (about 6.70 V = 0%, 7.34 V = 10%, 7.60 V = 50%, 7.96 V = 80%,
-8.40 V = 100%). It is an estimate, not a fuel gauge: voltage under motor load,
-temperature, cell chemistry/age, cell mismatch and ADC-reference error all
-affect it. The 3:1 filter reduces short sag spikes; it cannot replace a BMS
-coulomb counter or calibration. Check the actual battery datasheet and measure
-the UNO 5V/AVcc rail with a multimeter before adjusting
-`BATTERY_ADC_REFERENCE_MV`.
-
+`ROBOCAR_VOLTAGE_DIVIDER_ENABLED 1`. The app shows measured voltage and an
+approximate 2S Li-ion SOC estimate derived from a resting-voltage lookup:
+6.70 V ≈ 0%, 7.34 V ≈ 10%, 7.60 V ≈ 50%, 7.96 V ≈ 80%, and 8.40 V ≈ 100%.
+It remains an estimate, not a BMS fuel gauge. Motor load, temperature, cell
+chemistry/age, cell mismatch and ADC-reference error affect the result. The
+low-pass filter reduces short transients but cannot replace coulomb counting
+or calibration. The actual battery datasheet takes precedence.
 ## HC-SR04 front obstacle interlock
 
 The P6 firmware uses the HC-SR04 on D12 (TRIG) and D2 (ECHO). Echo timing is
-sampled with a non-blocking state machine; it does not wait inside the main
-loop for a full echo pulse. The minimum trigger interval is 70 ms and echo
-collection times out after 25 ms. Valid distances are 2–400 cm.
+sampled with a non-blocking state machine. The minimum trigger interval is
+70 ms, echo collection times out after 25 ms, and valid distances are 2–400 cm.
+The Android app polls distance every 300 ms.
 
-Distance telemetry is always available independently of the safety setting.
-The automatic interlock defaults to **OFF** after power-up and each new P6
-session, so the default behavior is display-only with no proximity beeping.
-The Android Settings switch sends `rb2,safety,on` or `rb2,safety,off`; it can
-change state while Bluetooth remains connected.
+Distance telemetry is available independently of the safety setting. The
+automatic interlock defaults to **OFF** after power-up and each new P6 session.
+The Android Settings switch sends `rb2,safety,on` or `rb2,safety,off` and can
+change state without reconnecting.
 
-When enabled, a fresh valid reading at or below 25 cm latches the forward
-interlock and cancels a current forward target (both motor channels go to zero).
-Reverse remains available. A fresh valid reading of 30 cm or more clears the
-latch; readings from 26 to 29 cm retain its previous state for hysteresis.
-**No echo / invalid / stale distance clears the proximity latch and does not
-block a new forward command.** This matches the requested behavior for
-`-- cm`: the vehicle may move forward, but the sensor is unavailable and no
-forward obstacle protection is active until valid distance telemetry returns.
-A cancelled target is never resumed automatically; a fresh drive command is
-required after a stop. Turning the switch off also clears the latch without
-restoring a cancelled target.
+When enabled, a fresh valid reading at or below 25 cm latches a local
+forward-motion STOP and cancels the current forward target. Reverse remains
+available. A fresh valid reading of 30 cm or more clears the latch; readings
+between 26 and 29 cm retain the previous state for hysteresis. The previously
+cancelled target is never resumed automatically; a fresh drive command is
+required.
 
-With the active buzzer module output enabled, proximity beeps become faster
-as distance decreases: about 800 ms at 61–100 cm, 420 ms at 41–60 cm,
-230 ms at 26–40 cm, and 140 ms at 25 cm or less. Each alert is a short
-60 ms ON pulse. No proximity beep is scheduled above 100 cm. This is a
-fixed-pitch active buzzer: distance changes the beep cadence, not the tone.
+**No echo / invalid / stale measurement clears the proximity latch and does
+not block a new forward command.** This is the requested fail-open behavior
+for `-- cm`, but it also means the car has no forward obstacle protection
+while the sensor is unavailable. Treat `-- cm` as sensor unavailable, not as
+proof that the path is clear. Proximity beeps are generated only from fresh
+valid readings while safety is ON; no-echo readings do not beep.
+
+With valid sensor data, proximity beeps become faster as distance decreases:
+about 800 ms at 61–100 cm, 420 ms at 41–60 cm, 230 ms at 26–40 cm, and 140 ms
+at 25 cm or less. Each alert is a short 60 ms pulse. The active buzzer pitch is
+fixed; distance changes the beep cadence, not the tone.
 
 A single front-facing HC-SR04 cannot determine whether a left or right route
-is clear. The firmware therefore does not autonomously steer around objects,
-and it does not attempt to steer when Bluetooth is lost. The independent
-850 ms host watchdog still disarms the session and stops both motors if host
-traffic disappears. The sensor is an additional obstacle interlock, not a
-replacement for supervision, a physical emergency stop, or safe testing.
-No-echo readings are displayed as unavailable/out-of-range. In the requested
-fail-open mode they do not block forward motion; treat `-- cm` as sensor
-unavailable, not as a verified clear path.
-
+is clear. The firmware does not autonomously steer around objects. The
+independent 850 ms host watchdog still disarms the session and stops both
+motors if Bluetooth traffic disappears. The sensor is an additional
+interlock, not a replacement for supervision or a physical emergency stop.
 ## Buzzer capability
 
 The P6 sketch contains distinct event patterns for a successful HELLO/READY
