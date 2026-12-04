@@ -92,7 +92,7 @@ fun DashboardScreen(
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        val useRoomyLayout = maxWidth >= 720.dp && maxWidth >= maxHeight * 1.45f && maxHeight >= 480.dp
+        val useRoomyLayout = maxWidth >= 720.dp && maxWidth >= maxHeight * 1.45f && maxHeight >= 420.dp
 
         if (useRoomyLayout) {
             Column(
