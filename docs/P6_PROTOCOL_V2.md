@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.8.1**.
+- Android app: **ROBOCAR Controller v0.8.2**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
@@ -125,12 +125,11 @@ Readings between 26 and 29 cm retain the previous latch state to prevent rapid
 on/off oscillation. Turning the switch off clears the latch immediately, but
 still requires a new drive command; it never resumes a cancelled target.
 
-When the buzzer output is enabled in a reviewed hardware build, proximity
-beeps become faster as distance decreases: about 800 ms at 61–100 cm, 420 ms
-at 41–60 cm, 230 ms at 26–40 cm, and 140 ms at 25 cm or less. No proximity
-beep is scheduled above 100 cm. The current
-repository keeps the buzzer output compile-time disabled until the sounder and
-driver are identified; the alert timing code is already included.
+With the active buzzer module output enabled, proximity beeps become faster
+as distance decreases: about 800 ms at 61–100 cm, 420 ms at 41–60 cm,
+230 ms at 26–40 cm, and 140 ms at 25 cm or less. Each alert is a short
+60 ms ON pulse. No proximity beep is scheduled above 100 cm. This is a
+fixed-pitch active buzzer: distance changes the beep cadence, not the tone.
 
 A single front-facing HC-SR04 cannot determine whether a left or right route
 is clear. The firmware therefore does not autonomously steer around objects,
@@ -149,21 +148,27 @@ link loss after the 850 ms watchdog expires. A momentary horn press uses
 `rb2,horn,on` followed by `rb2,horn,off`. An abrupt Bluetooth loss is detected
 by the firmware watchdog because the app can no longer send a disconnect frame.
 
-The optional output is reserved as D11 (ATmega328P OC2A / Timer2 hardware
-compare output). Timer2 generates the nominal ~2.4 kHz waveform without a
-periodic `tone()` interrupt, avoiding additional timer-interrupt work on the
-SoftwareSerial receive path. The firmware advertises `bye` independently of
-whether the buzzer is enabled so the app can disarm cleanly even before the
-recovered sounder is identified.
+The active buzzer module signal is assigned to D11. The firmware now uses a
+logic-level ON/OFF signal; it does not use Timer2 or generate a 2.4 kHz PWM
+waveform. Active buzzers contain their own oscillator, so the app and firmware
+create alerts by pulsing the input. The app's manual horn command is a
+220 ms pulse. The firmware also plays connection/disconnection/error patterns
+and the proximity cadence described above.
 
-**The buzzer capability is disabled by default** with
-`ROBOCAR_BUZZER_DRIVER_ENABLED 0`. The firmware therefore does not advertise
-`buzzer` and the app disables the manual horn button until the recovered
-HTC1205G H-1137-LF component and a suitable external driver have been reviewed.
-The new proximity-beep schedule is compiled into the sketch, but it remains
-silent while this output flag is zero.
-Its exact electrical rating, polarity, and active/passive type are not yet
-confirmed. Do not connect an unidentified buzzer directly to an Arduino pin.
+The firmware enables this capability with
+`ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1` and advertises `buzzer` in READY,
+which makes the existing app horn control available after a fresh Bluetooth
+handshake. The default logic polarity is active-HIGH through
+`ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL HIGH`; change it to LOW only when the
+exact module datasheet confirms an active-LOW input.
+
+**Wiring supported by this default build:** a 3-pin active buzzer module
+explicitly labelled `SIG/IN`, `VCC/+`, and `GND/-`, with an onboard input
+driver and a documented 5 V supply. Connect D11 to SIG/IN, regulated 5 V to
+VCC/+, and common GND to GND/-. This schematic does not cover bare 2-wire
+sounders or modules whose middle pin is marked NC. Module pin order and input
+polarity vary; do not infer pin order from appearance. Do not connect the
+previously recovered motherboard sounder directly to D11.
 
 The firmware now reports the first rejected input byte as
 `INVALID_CHARACTER_0xNN`, making the UART/parser failure easier to distinguish
@@ -186,8 +191,9 @@ assignment and polarity depend on the actual chassis installation.
 - Basic movement using the current app and P6 firmware has been reported working
   on the assembled vehicle.
 - STOP and watchdog behavior have not been separately recorded as accepted
-  hardware tests. The buzzer code is compiled but is not physically enabled or
-  verified with the recovered motherboard component.
+  hardware tests. The active buzzer module output is now enabled in firmware
+  and compile-tested, but its sound, polarity and current have not been
+  physically verified on the user's exact module.
 - STOP sets motor-control outputs to zero; it is not a physical battery isolator.
 - Battery-voltage telemetry is enabled by default in the P6 build and is
   dependent on the external divider being present. Its accuracy depends on
