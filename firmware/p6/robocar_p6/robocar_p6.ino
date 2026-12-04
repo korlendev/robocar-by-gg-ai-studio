@@ -18,10 +18,11 @@ const uint8_t ENB = 10;
 // and its own onboard driver. This is not for a bare 2-wire buzzer element.
 #define ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1
 
-// Common active-HIGH module behavior. Set to LOW only when the module's
-// datasheet/silkscreen confirms an active-LOW logic input.
+// The user's 3-pin 5V/GND/I/O module behaves as active-LOW:
+// I/O LOW = buzzer ON; I/O HIGH = buzzer OFF.
+// Override only if the exact module documentation proves otherwise.
 #ifndef ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL
-#define ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL HIGH
+#define ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL LOW
 #endif
 
 // Battery voltage measurement uses the verified 4.95 kΩ / 4.97 kΩ divider.
@@ -199,8 +200,7 @@ void updateBuzzer() {
   else if (ultrasonicDistanceCm <= 60) intervalMs = 420;
 
   if (nextObstacleWarningAtMs == 0 || (int32_t)(now - nextObstacleWarningAtMs) >= 0) {
-    // This pattern is preconfigured now. Physical output remains compile-time
-    // disabled until the actual sounder and its driver are identified.
+    // Short active-buzzer alert pulse; only scheduled while obstacle safety is ON.
     OBSTACLE_WARNING_BEEP = { 60, 0 };
     startBeepPattern(&OBSTACLE_WARNING_BEEP, 1);
     nextObstacleWarningAtMs = now + intervalMs;
@@ -695,7 +695,14 @@ void setup() {
   pinMode(IN4, OUTPUT);
   pinMode(ENB, OUTPUT);
 #if ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED
+  // Preload the inactive level before switching the pin to OUTPUT.
+  // This prevents the AVR's default LOW output latch from turning on an
+  // active-LOW buzzer during setup.
+  const uint8_t buzzerInactiveLevel =
+      (ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL == HIGH) ? LOW : HIGH;
+  digitalWrite(BUZZER_PIN, buzzerInactiveLevel);
   pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, buzzerInactiveLevel);
 #endif
   pinMode(ULTRASONIC_TRIG_PIN, OUTPUT);
   pinMode(ULTRASONIC_ECHO_PIN, INPUT);
