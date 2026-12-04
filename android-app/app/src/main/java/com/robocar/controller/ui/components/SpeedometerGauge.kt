@@ -105,7 +105,7 @@ fun SpeedometerGauge(
     }
     val batteryVoltageLabel = when {
         isMockMode -> if (isVi) "DEMO" else "DEMO"
-        !isBatteryVoltageSupported -> if (isVi) "TẮT" else "OFF"
+        !isBatteryVoltageSupported -> if (isVi) "CHỜ BT" else "WAIT BT"
         batteryVoltageMv == null -> if (isVi) "CHỜ" else "WAIT"
         else -> {
             val centivolts = (batteryVoltageMv + 5) / 10
@@ -126,9 +126,9 @@ fun SpeedometerGauge(
     }
     val distanceStatusLabel = when {
         isMockMode -> if (isVi) "MÔ PHỎNG" else "DEMO"
-        !isDistanceSensorSupported -> if (isVi) "TẮT" else "OFF"
+        !isDistanceSensorSupported -> if (isVi) "CHỜ BT" else "WAIT BT"
         obstacleSafetyEnabled && isObstacleDetected -> if (isVi) "KHÓA TIẾN" else "LOCKED"
-        obstacleDistanceCm == null -> if (isVi) "CHỜ TÍN HIỆU" else "WAITING"
+        obstacleDistanceCm == null -> if (isVi) "ĐANG ĐO" else "MEASURING"
         !obstacleSafetyEnabled -> if (isVi) "CHỈ ĐO" else "MONITOR"
         obstacleDistanceCm <= 60 -> if (isVi) "CẢNH BÁO" else "CAUTION"
         else -> if (isVi) "AN TOÀN" else "CLEAR"
@@ -386,7 +386,7 @@ fun SpeedometerGauge(
                 Row(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .width(112.dp),
+                        .width(126.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -402,6 +402,7 @@ fun SpeedometerGauge(
                             .padding(start = 7.dp, end = 1.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
+                        // Output percentage stays at the top of the telemetry rail.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -441,6 +442,54 @@ fun SpeedometerGauge(
                                 .background(BorderSlate)
                         )
 
+                        // Dedicated fixed-height distance row: it cannot be pushed below the panel.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(39.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = if (isVi) "KHOẢNG CÁCH" else "DISTANCE",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = distanceStatusLabel,
+                                    fontSize = 7.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = distanceAccent.copy(alpha = 0.95f),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
+                            Text(
+                                text = if (distanceValueLabel == "--") "-- cm" else distanceValueLabel,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Black,
+                                color = distanceAccent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(BorderSlate)
+                        )
+
                         val batteryAccent = when {
                             !batteryLive -> StatusAmber
                             estimatedBatteryPercent != null && estimatedBatteryPercent <= 15 -> SafetyCrimson
@@ -456,7 +505,7 @@ fun SpeedometerGauge(
                             AnimatedBatteryGlyph(
                                 percent = estimatedBatteryPercent,
                                 tint = batteryAccent,
-                                modifier = Modifier.size(width = 30.dp, height = 20.dp)
+                                modifier = Modifier.size(width = 32.dp, height = 21.dp)
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -483,53 +532,19 @@ fun SpeedometerGauge(
                                         maxLines = 1
                                     )
                                 }
-                                Text(
-                                    text = if (batteryLive) batteryVoltageLabel + " · ƯỚC TÍNH" else batteryVoltageLabel,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 7.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFCBD5E1),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip
-                                )
+                                if (batteryLive) {
+                                    Text(
+                                        text = batteryVoltageLabel + " · ƯỚC TÍNH",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 7.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFCBD5E1),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip
+                                    )
+                                }
                             }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(BorderSlate)
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = if (isVi) "KHOẢNG CÁCH" else "DISTANCE",
-                                fontSize = 7.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Text(
-                                text = if (distanceValueLabel == "--") "-- cm" else distanceValueLabel,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Black,
-                                color = distanceAccent,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Text(
-                                text = distanceStatusLabel,
-                                fontSize = 7.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = distanceAccent.copy(alpha = 0.9f),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip
-                            )
                         }
                     }
                 }
