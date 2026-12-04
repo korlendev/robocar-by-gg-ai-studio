@@ -18,7 +18,7 @@ This wiring sheet follows the current P6 firmware pin map. It covers only the lo
 | D8, D9, D10 | L298N | IN3, IN4, ENB |
 | A0 | Battery divider | Sense output |
 
-**HC- SR04:** connect VCC to regulated 5V, TRIG to D12, ECHO to D2, and GND to common ground. The Uno is a 5V-logic board, matching the common 5V HC-SR04 variant. Do not copy this direct ECHO connection to a 3.3V-only controller.
+**HC-SR04:** connect VCC to regulated 5V, TRIG to D12, ECHO to D2, and GND to common ground. The Uno is a 5V-logic board, matching the common 5V HC-SR04 variant. Do not copy this direct ECHO connection to a 3.3V-only controller.
 
 ## 2. Active buzzer module supported by this firmware build
 
