@@ -336,7 +336,21 @@ void updateObstacleInterlockFromDistance() {
 
   const bool distanceFresh = ultrasonicDistanceValid &&
       (uint32_t)(millis() - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
-  if (!distanceFresh) return;
+
+  // Fail closed while automatic safety is enabled: no echo, invalid echo, or
+  // stale telemetry must never be interpreted as a clear path. Cancel any
+  // forward target and keep the latch until a fresh safe reading arrives.
+  if (!distanceFresh) {
+    if (!obstacleStopLatched) {
+      obstacleStopLatched = true;
+      if (requestedLeft > 0 || requestedRight > 0) {
+        requestedLeft = 0;
+        requestedRight = 0;
+        updateDriveOutputs();
+      }
+    }
+    return;
+  }
 
   if (ultrasonicDistanceCm <= OBSTACLE_STOP_DISTANCE_CM) {
     if (!obstacleStopLatched) {
