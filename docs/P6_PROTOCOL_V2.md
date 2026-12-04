@@ -163,8 +163,8 @@ handshake. The default logic polarity is active-HIGH through
 exact module datasheet confirms an active-LOW input.
 
 **Wiring supported by this default build:** a 3-pin active buzzer module
-explicitly labelled `SIG/IN`, `VCC/+`, and `GND/-`, with an onboard input
-driver and a documented 5 V supply. Connect D11 to SIG/IN, regulated 5 V to
+explicitly labelled `I/O`, `VCC/+`, and `GND/-`, with an onboard input
+driver and a documented 5 V supply. Connect D11 to I/O, regulated 5 V to
 VCC/+, and common GND to GND/-. This schematic does not cover bare 2-wire
 sounders or modules whose middle pin is marked NC. Module pin order and input
 polarity vary; do not infer pin order from appearance. Do not connect the
