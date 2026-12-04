@@ -60,16 +60,18 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
 7. After watchdog trip, the host must reconnect and negotiate again. Firmware
    will not silently resume the previous command.
 
-The Android implementation sends PING approximately every 350 ms after READY,
-requests battery voltage every 5 seconds, and requests ultrasonic distance
-every 1000 ms when the firmware advertises the distance capability. A single conflated writer keeps only the newest pending
-throttle/steering mix. Live drive input is prioritized over routine PING and
-battery telemetry writes, while rapid UI samples replace stale pending commands. The shared writer keeps a 100 ms minimum
-quiet interval between all host frames, preserving a conservative half-duplex
-margin for the 9600-baud SoftwareSerial reply. The transport rejects anything other than one printable-ASCII
-P6 line and writes US-ASCII bytes only. The receive loop reads bounded raw bytes,
-drops any non-ASCII or overlong line without passing replacement characters
-to the protocol decoder, and reports the invalid byte for diagnosis.
+The Android implementation keeps the P6 watchdog alive with a priority PING
+approximately every 350 ms after READY. It requests battery voltage every
+2 seconds and ultrasonic distance every 300 ms. The conflated drive writer
+keeps only the newest pending throttle/steering mix; low-priority telemetry
+yields while a drive command is pending and cannot block the heartbeat loop.
+A shared 100 ms minimum quiet interval remains between host frames to preserve
+half-duplex margin for the 9600-baud SoftwareSerial reply. The transport accepts
+only printable-ASCII P6 lines and writes US-ASCII bytes. The receive loop reads
+bounded raw bytes and drops non-ASCII or overlong lines without replacement
+characters. After an unexpected RFCOMM peer close, the app attempts at most
+three reconnects with 1/2/4-second backoff; every new session starts with zero
+drive output and requires a fresh operator command.
 
 Each command carries the connection generation it was created in. Reconnects,
 protocol faults, watchdog trips and STOP invalidate older pending drive samples.
@@ -82,27 +84,27 @@ watchdog remains an independent fallback.
 
 ## Battery voltage telemetry
 
-The firmware can sample the battery divider on analog input A0 and answer a
-host `rb2,voltage` request with `rb2,voltage,mV`. The app polls every
-second only after firmware advertises the `voltage` capability. Calibration
-uses the recorded resistor values: 4,950 ohms on the high side and 4,970 ohms
-on the low side, with a nominal 5,000 mV ADC reference. At an 8,400 mV battery
-input, the expected ADC input is approximately 4,208 mV and the ideal divider
+The firmware samples the battery divider on A0 and answers a host
+`rb2,voltage` request with `rb2,voltage,measured_mV,filtered_mV`. The first
+value is the averaged ADC measurement displayed as the actual Volt line; the
+second is a 3:1 low-pass value used for SOC so motor-load sag does not create
+large instant percentage jumps. The app polls every 2 seconds after READY.
+Calibration uses the recorded divider values: 4,950 ohms on the high side and
+4,970 ohms on the low side, with a nominal 5,000 mV ADC reference. At 8,400 mV
+pack input, the expected ADC input is about 4,208 mV and the ideal divider
 scale factor is 1.99598.
 
 **Voltage telemetry is enabled by default** with
 `ROBOCAR_VOLTAGE_DIVIDER_ENABLED 1`. The app displays the real firmware
 voltage and an explicitly approximate 2S Li-ion state-of-charge estimate.
-The percentage is interpolated from a typical *resting-voltage* lookup table
-(6.0 V ≈ 0%, 6.6 V ≈ 10%, 7.4 V ≈ 50%, 8.1 V ≈ 90%, 8.4 V ≈ 100%).
-It is a visual estimate, not a fuel gauge: voltage sag under motor load,
-temperature, cell chemistry/age, cell mismatch and the nominal ADC reference
-can shift the displayed percentage. The figure may rise again after the load
-is removed. See the representative 2S Li-ion curve at
-https://flybefore.com/lipo-voltage-chart/; the actual cell datasheet takes
-precedence. The ADC reference remains nominal until calibrated against the
-actual UNO board. To compile a firmware image with voltage polling disabled,
-set `ROBOCAR_VOLTAGE_DIVIDER_ENABLED=0`.
+The percentage is interpolated from a representative *resting-voltage* 2S
+Li-ion curve (about 6.70 V = 0%, 7.34 V = 10%, 7.60 V = 50%, 7.96 V = 80%,
+8.40 V = 100%). It is an estimate, not a fuel gauge: voltage under motor load,
+temperature, cell chemistry/age, cell mismatch and ADC-reference error all
+affect it. The 3:1 filter reduces short sag spikes; it cannot replace a BMS
+coulomb counter or calibration. Check the actual battery datasheet and measure
+the UNO 5V/AVcc rail with a multimeter before adjusting
+`BATTERY_ADC_REFERENCE_MV`.
 
 ## HC-SR04 front obstacle interlock
 
@@ -117,14 +119,17 @@ session, so the default behavior is display-only with no proximity beeping.
 The Android Settings switch sends `rb2,safety,on` or `rb2,safety,off`; it can
 change state while Bluetooth remains connected.
 
-When enabled, a reading at or below 25 cm latches a local forward-motion
-interlock. If the vehicle is already moving forward, the firmware cancels the
-active motor target and sets both channels to zero. Reverse remains available.
-A valid reading of 30 cm or more clears the latch, but the previously cancelled
-motion is never resumed automatically; a fresh drive command is required.
-Readings between 26 and 29 cm retain the previous latch state to prevent rapid
-on/off oscillation. Turning the switch off clears the latch immediately, but
-still requires a new drive command; it never resumes a cancelled target.
+When enabled, a fresh valid reading at or below 25 cm latches the forward
+interlock and cancels a current forward target (both motor channels go to zero).
+Reverse remains available. A fresh valid reading of 30 cm or more clears the
+latch; readings from 26 to 29 cm retain its previous state for hysteresis.
+**No echo / invalid / stale distance clears the proximity latch and does not
+block a new forward command.** This matches the requested behavior for
+`-- cm`: the vehicle may move forward, but the sensor is unavailable and no
+forward obstacle protection is active until valid distance telemetry returns.
+A cancelled target is never resumed automatically; a fresh drive command is
+required after a stop. Turning the switch off also clears the latch without
+restoring a cancelled target.
 
 With the active buzzer module output enabled, proximity beeps become faster
 as distance decreases: about 800 ms at 61–100 cm, 420 ms at 41–60 cm,
@@ -138,8 +143,9 @@ and it does not attempt to steer when Bluetooth is lost. The independent
 850 ms host watchdog still disarms the session and stops both motors if host
 traffic disappears. The sensor is an additional obstacle interlock, not a
 replacement for supervision, a physical emergency stop, or safe testing.
-No-echo readings are displayed as unavailable/out-of-range and are not proof
-that the sensor is functioning correctly.
+No-echo readings are displayed as unavailable/out-of-range. In the requested
+fail-open mode they do not block forward motion; treat `-- cm` as sensor
+unavailable, not as a verified clear path.
 
 ## Buzzer capability
 
