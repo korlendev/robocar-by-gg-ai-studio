@@ -292,7 +292,8 @@ void sendError(const __FlashStringHelper* code) {
 }
 
 void sendInvalidCharacterError(uint8_t badByte) {
-  playErrorBeep();
+  // UART corruption is a transport diagnostic, not an audible user error.
+  // Keep this response quiet so repeated noise cannot create a buzzer loop.
   HC05.print(F("rb2,err,INVALID_CHARACTER_0x"));
   if (badByte < 0x10) HC05.print('0');
   HC05.println(badByte, HEX);
