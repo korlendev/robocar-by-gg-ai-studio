@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.8.6**.
+- Android app: **ROBOCAR Controller v0.8.7**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
