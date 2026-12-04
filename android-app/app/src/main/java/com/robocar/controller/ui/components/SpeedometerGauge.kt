@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -381,11 +382,11 @@ fun SpeedometerGauge(
 
                 }
 
-                // One compact readout rail keeps battery and distance inside the speed panel.
+                // Compact telemetry rail: all three readouts fit without vertical clipping.
                 Row(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .width(104.dp),
+                        .width(112.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -398,10 +399,14 @@ fun SpeedometerGauge(
                         modifier = Modifier
                             .fillMaxHeight()
                             .weight(1f)
-                            .padding(start = 7.dp, end = 2.dp),
-                        verticalArrangement = Arrangement.SpaceEvenly
+                            .padding(start = 7.dp, end = 1.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
                                 text = if (isVi) "ĐẦU RA" else "OUTPUT",
                                 fontSize = 8.sp,
@@ -413,15 +418,15 @@ fun SpeedometerGauge(
                                 Text(
                                     text = "$shownPercent",
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 18.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Black,
                                     color = if (isEmergencyStopped) SafetyCrimson else Color(0xFFF8FAFC),
-                                    lineHeight = 18.sp
+                                    lineHeight = 17.sp
                                 )
                                 Text(
                                     text = "%",
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isEmergencyStopped) SafetyCrimson else AccentCyan,
                                     modifier = Modifier.padding(start = 1.dp, bottom = 1.dp)
@@ -436,31 +441,47 @@ fun SpeedometerGauge(
                                 .background(BorderSlate)
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = if (isVi) "PIN" else "BATTERY",
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8),
-                                maxLines = 1
+                        val batteryAccent = when {
+                            !batteryLive -> StatusAmber
+                            estimatedBatteryPercent != null && estimatedBatteryPercent <= 15 -> SafetyCrimson
+                            estimatedBatteryPercent != null && estimatedBatteryPercent <= 35 -> StatusAmber
+                            else -> Color(0xFF34D399)
+                        }
+                        val batteryPercentLabel = estimatedBatteryPercent?.let { it.toString() + "%" } ?: "--%"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            AnimatedBatteryGlyph(
+                                percent = estimatedBatteryPercent,
+                                tint = batteryAccent,
+                                modifier = Modifier.size(width = 27.dp, height = 17.dp)
                             )
-                            Text(
-                                text = estimatedBatteryPercent?.let { "$it%" } ?: "--%",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                color = if (batteryLive) Color(0xFFE6FCFF) else StatusAmber,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = batteryVoltageLabel,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFCBD5E1),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(0.dp)
+                            ) {
+                                Text(
+                                    text = if (isVi) "PIN $batteryPercentLabel" else "BAT $batteryPercentLabel",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (batteryLive) Color(0xFFE6FCFF) else StatusAmber,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = if (batteryLive) "$batteryVoltageLabel · ƯỚC TÍNH" else batteryVoltageLabel,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 7.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
                         }
 
                         Box(
@@ -477,11 +498,10 @@ fun SpeedometerGauge(
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF94A3B8),
                                 maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip
+                                softWrap = false
                             )
                             Text(
-                                text = distanceValueLabel,
+                                text = if (distanceValueLabel == "--") "-- cm" else distanceValueLabel,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Black,
@@ -501,7 +521,69 @@ fun SpeedometerGauge(
                         }
                     }
                 }
+                }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun AnimatedBatteryGlyph(
+    percent: Int?,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val fillTarget = (percent ?: 0).coerceIn(0, 100) / 100f
+    val animatedFill by animateFloatAsState(
+        targetValue = fillTarget,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 260f),
+        label = "speedPanelBatteryFill"
+    )
+
+    Canvas(modifier = modifier) {
+        val stroke = 1.5.dp.toPx()
+        val shellLeft = stroke
+        val shellTop = stroke
+        val shellWidth = size.width * 0.78f
+        val shellHeight = size.height - stroke * 2f
+        val innerInset = stroke * 2f
+        val innerWidth = shellWidth - innerInset * 2f
+        val innerHeight = shellHeight - innerInset * 2f
+        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+
+        drawRoundRect(
+            color = tint.copy(alpha = if (percent == null) 0.08f else 0.14f),
+            topLeft = Offset(shellLeft, shellTop),
+            size = Size(shellWidth, shellHeight),
+            cornerRadius = radius
+        )
+        drawRoundRect(
+            color = tint.copy(alpha = 0.95f),
+            topLeft = Offset(shellLeft, shellTop),
+            size = Size(shellWidth, shellHeight),
+            cornerRadius = radius,
+            style = Stroke(width = stroke)
+        )
+        drawRoundRect(
+            color = tint.copy(alpha = 0.9f),
+            topLeft = Offset(shellLeft + shellWidth, shellTop + shellHeight * 0.30f),
+            size = Size(size.width * 0.13f, shellHeight * 0.40f),
+            cornerRadius = CornerRadius(stroke, stroke)
+        )
+        drawRoundRect(
+            color = tint.copy(alpha = 0.16f),
+            topLeft = Offset(shellLeft + innerInset, shellTop + innerInset),
+            size = Size(innerWidth, innerHeight),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+        if (animatedFill > 0.001f) {
+            drawRoundRect(
+                color = tint.copy(alpha = 0.9f),
+                topLeft = Offset(shellLeft + innerInset, shellTop + innerInset),
+                size = Size(innerWidth * animatedFill, innerHeight),
+                cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+            )
         }
     }
 }
