@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.ui.theme.AccentCyan
@@ -64,7 +65,7 @@ fun ThrottleDeck(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -96,11 +97,11 @@ fun ThrottleDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(top = 6.dp)
+                    .padding(top = 4.dp)
             ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         TactileDrivePad(
                             label = if (isVi) "TIẾN" else "FORWARD",
@@ -162,7 +163,7 @@ fun SteeringDeck(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -191,7 +192,7 @@ fun SteeringDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(top = 6.dp)
+                    .padding(top = 4.dp)
             ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -301,15 +302,18 @@ private fun TactileDrivePad(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 icon()
                 Text(
                     text = label,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = if (active) Color.White else Color(0xFFE2E8F0)
+                    letterSpacing = 0.45.sp,
+                    color = if (active) Color.White else Color(0xFFE2E8F0),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -318,7 +322,7 @@ private fun TactileDrivePad(
 
 @Composable
 private fun ForwardThrusterVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         val lower = Path().apply {
@@ -353,7 +357,7 @@ private fun ForwardThrusterVector(active: Boolean) {
 
 @Composable
 private fun ReverseThrusterVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         drawLine(
@@ -388,7 +392,7 @@ private fun ReverseThrusterVector(active: Boolean) {
 
 @Composable
 private fun TurnLeftVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         val curve = Path().apply {
@@ -425,7 +429,7 @@ private fun TurnLeftVector(active: Boolean) {
 
 @Composable
 private fun TurnRightVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         val curve = Path().apply {
