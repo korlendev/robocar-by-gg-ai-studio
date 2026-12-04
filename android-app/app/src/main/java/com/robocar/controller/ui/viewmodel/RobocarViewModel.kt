@@ -1503,6 +1503,9 @@ class RobocarViewModel(
 
     override fun onCleared() {
         heartbeatJob?.cancel()
+        batteryPollJob?.cancel()
+        distancePollJob?.cancel()
+        autoReconnectJob?.cancel()
         negotiationTimeoutJob?.cancel()
         hornPulseJob?.cancel()
         driveWriterJob?.cancel()
