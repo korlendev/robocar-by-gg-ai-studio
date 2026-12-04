@@ -111,6 +111,8 @@ class RobocarV2ProtocolTest {
         assertEquals(InboundMessage.Error("MALFORMED_STATUS"), codec.decodeLine("rb2,status,ROBOCAR-P6,256,0,ok"))
         assertEquals(InboundMessage.Error("MALFORMED_VOLTAGE"), codec.decodeLine("rb2,voltage,-1"))
         assertEquals(InboundMessage.Error("MALFORMED_VOLTAGE"), codec.decodeLine("rb2,voltage,25000"))
+        assertEquals(InboundMessage.Error("MALFORMED_VOLTAGE"), codec.decodeLine("rb2,voltage,8120,broken"))
+        assertEquals(InboundMessage.Error("MALFORMED_VOLTAGE"), codec.decodeLine("rb2,voltage,8120,25000"))
         assertEquals(InboundMessage.Error("MALFORMED_DISTANCE"), codec.decodeLine("rb2,distance,401,0"))
         assertEquals(InboundMessage.Error("MALFORMED_DISTANCE"), codec.decodeLine("rb2,distance,25,2"))
         assertTrue(codec.decodeLine("not-rb2,ready,ROBOCAR-UNO,2") is InboundMessage.Unknown)
