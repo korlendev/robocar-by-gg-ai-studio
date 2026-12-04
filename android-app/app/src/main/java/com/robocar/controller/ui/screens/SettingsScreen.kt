@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -42,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robocar.controller.domain.model.AppLanguage
-import com.robocar.controller.domain.model.ControlMode
+import com.robocar.controller.domain.model.ConnectionState
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.BorderSlate
 import com.robocar.controller.ui.theme.SurfacePanel
@@ -55,8 +56,8 @@ fun SettingsScreen(
     state: RobocarUiState,
     modifier: Modifier = Modifier,
     onLanguageChange: (AppLanguage) -> Unit,
-    onDefaultModeChange: (ControlMode) -> Unit,
     onTrimChange: (Int) -> Unit,
+    onObstacleSafetyChange: (Boolean) -> Unit,
     onReset: () -> Unit
 ) {
     val isVi = state.settings.language == AppLanguage.VI
@@ -83,11 +84,10 @@ fun SettingsScreen(
                         .align(Alignment.CenterHorizontally),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    LanguageAndModeCard(
+                    LanguageSettingsCard(
                         state = state,
                         isVi = isVi,
                         onLanguageChange = onLanguageChange,
-                        onDefaultModeChange = onDefaultModeChange,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     TrimAndResetCard(
@@ -100,11 +100,10 @@ fun SettingsScreen(
                     )
                 }
             } else {
-                LanguageAndModeCard(
+                LanguageSettingsCard(
                     state = state,
                     isVi = isVi,
                     onLanguageChange = onLanguageChange,
-                    onDefaultModeChange = onDefaultModeChange,
                     modifier = Modifier.fillMaxWidth()
                 )
                 TrimAndResetCard(
@@ -117,16 +116,21 @@ fun SettingsScreen(
                 )
             }
 
+            ObstacleSafetySettingsCard(
+                state = state,
+                isVi = isVi,
+                onEnabledChange = onObstacleSafetyChange,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
 
 @Composable
-private fun LanguageAndModeCard(
+private fun LanguageSettingsCard(
     state: RobocarUiState,
     isVi: Boolean,
     onLanguageChange: (AppLanguage) -> Unit,
-    onDefaultModeChange: (ControlMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -200,33 +204,73 @@ private fun LanguageAndModeCard(
 
             HorizontalDivider(color = BorderSlate.copy(alpha = 0.85f))
 
-            // Default Control Interface Switcher
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = if (isVi) "Chế độ điều khiển mặc định" else "Default Control Interface",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFFCBD5E1)
-                )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TactileSettingChoice(
-                        label = if (isVi) "Nút tách đôi" else "Split Pads",
-                        selected = state.settings.defaultControlMode == ControlMode.SPLIT_PADS,
-                        onClick = { onDefaultModeChange(ControlMode.SPLIT_PADS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TactileSettingChoice(
-                        label = if (isVi) "Cần gạt đôi" else "Split Sticks",
-                        selected = state.settings.defaultControlMode == ControlMode.SPLIT_STICKS,
-                        onClick = { onDefaultModeChange(ControlMode.SPLIT_STICKS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+        }
+    }
+}
+
+@Composable
+private fun ObstacleSafetySettingsCard(
+    state: RobocarUiState,
+    isVi: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val connected = state.connectionState == ConnectionState.CONNECTED
+    val canToggle = state.isMockMode || !connected || state.isObstacleSafetySupported
+    val description = when {
+        connected && !state.isObstacleSafetySupported ->
+            if (isVi) "Firmware đang kết nối chưa hỗ trợ chế độ khóa va chạm. Hãy cập nhật firmware P6." else "Connected firmware does not support the obstacle interlock. Update P6 firmware."
+        !state.isBuzzerSupported && !state.isMockMode ->
+            if (isVi) "Tắt: chỉ đo khoảng cách. Bật: khóa tiến ở ≤25 cm, nhả ở ≥30 cm. Còi hiện chưa hoạt động vì firmware đang tắt ngõ ra buzzer." else "Off: distance display only. On: block forward at ≤25 cm and release at ≥30 cm. Audible alerts are unavailable because this firmware keeps the buzzer output disabled."
+        else ->
+            if (isVi) "Tắt: chỉ hiển thị khoảng cách. Bật: khóa tiến khi vật cản ≤25 cm và nhả khóa ở ≥30 cm." else "Off: distance display only. On: block forward at ≤25 cm and release at ≥30 cm."
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfacePanel,
+        border = BorderStroke(1.dp, if (state.settings.obstacleSafetyEnabled) AccentCyan.copy(alpha = 0.55f) else BorderSlate.copy(alpha = 0.9f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = if (isVi) "Tự động khóa cảm biến va chạm" else "Automatic obstacle interlock",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFF8FAFC)
+                )
+                Text(
+                    text = description,
+                    fontSize = 11.sp,
+                    color = if (connected && !state.isObstacleSafetySupported) Color(0xFFFBBF24) else Color(0xFF94A3B8)
+                )
+                Text(
+                    text = if (state.settings.obstacleSafetyEnabled) {
+                        if (isVi) "ĐANG BẬT" else "ENABLED"
+                    } else {
+                        if (isVi) "ĐANG TẮT · MẶC ĐỊNH" else "OFF · DEFAULT"
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (state.settings.obstacleSafetyEnabled) AccentCyan else Color(0xFF94A3B8)
+                )
             }
+            Switch(
+                checked = state.settings.obstacleSafetyEnabled,
+                onCheckedChange = onEnabledChange,
+                enabled = canToggle
+            )
         }
     }
 }
@@ -341,7 +385,7 @@ private fun TrimAndResetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isVi) "Phát triển bởi KorlenDev · v1.0" else "Dev by KorlenDev · v1.0",
+                        text = if (isVi) "Phát triển bởi KorlenDev · v0.8.1" else "Dev by KorlenDev · v0.8.1",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,

@@ -6,6 +6,9 @@ sealed interface OutboundIntent {
     data class Handshake(val protocolVersion: Int) : OutboundIntent
     data class Drive(val seq: Int, val command: DifferentialCommand) : OutboundIntent
     data class Ping(val seq: Int) : OutboundIntent
+    data object VoltageRequest : OutboundIntent
+    data object DistanceRequest : OutboundIntent
+    data class ObstacleSafety(val enabled: Boolean) : OutboundIntent
     data class Horn(val enabled: Boolean) : OutboundIntent
     data object Stop : OutboundIntent
     data object AlertStop : OutboundIntent
@@ -20,6 +23,8 @@ sealed interface InboundMessage {
     ) : InboundMessage
     data class Ack(val seq: Int) : InboundMessage
     data class Pong(val seq: Int) : InboundMessage
+    data class Voltage(val millivolts: Int, val filteredMillivolts: Int = millivolts) : InboundMessage
+    data class Distance(val centimeters: Int?, val obstacleDetected: Boolean) : InboundMessage
     data class Status(
         val firmwareVersion: String,
         val left: Int,
@@ -51,6 +56,9 @@ class SharedDraftProtocolCodec : ProtocolCodec {
         is OutboundIntent.Stop -> "STOP\n"
         is OutboundIntent.AlertStop -> "STOP,ALERT\n"
         is OutboundIntent.Ping -> "PING,${intent.seq.coerceAtLeast(1)}\n"
+        is OutboundIntent.VoltageRequest -> "VOLTAGE\n"
+        is OutboundIntent.DistanceRequest -> "DISTANCE\n"
+        is OutboundIntent.ObstacleSafety -> "SAFETY,${if (intent.enabled) "ON" else "OFF"}\n"
         is OutboundIntent.Horn -> "HORN,${if (intent.enabled) "ON" else "OFF"}\n"
         is OutboundIntent.Disconnect -> "DISCONNECT\n"
         is OutboundIntent.Drive -> {

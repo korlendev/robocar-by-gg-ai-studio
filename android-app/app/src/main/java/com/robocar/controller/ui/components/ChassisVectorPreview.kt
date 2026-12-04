@@ -177,8 +177,8 @@ fun RoadSimulationCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Card Header
             Row(
@@ -188,14 +188,14 @@ fun RoadSimulationCard(
             ) {
                 Text(
                     text = if (isVi) "Mô phỏng đường & Lực kéo" else "Road Sim & Drive Channels",
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFFF8FAFC)
                 )
                 Text(
                     text = "Max ±$effectiveCeiling",
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     color = AccentCyan
                 )
             }
@@ -218,7 +218,7 @@ fun RoadSimulationCard(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    val roadW = minOf(size.width * 0.74f, 250.dp.toPx())
+                    val roadW = minOf(size.width * 0.82f, 310.dp.toPx())
                     val roadLeft = (size.width - roadW) / 2f
 
                     // Asphalt road bed

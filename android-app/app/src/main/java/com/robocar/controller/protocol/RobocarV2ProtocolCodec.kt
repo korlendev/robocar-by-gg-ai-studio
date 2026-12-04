@@ -19,6 +19,9 @@ class RobocarV2ProtocolCodec {
             "rb2,cmd,${intent.seq.coerceIn(1, 65535)},$left,$right\n"
         }
         is OutboundIntent.Ping -> "rb2,ping,${intent.seq.coerceIn(1, 65535)}\n"
+        is OutboundIntent.VoltageRequest -> "rb2,voltage\n"
+        is OutboundIntent.DistanceRequest -> "rb2,distance\n"
+        is OutboundIntent.ObstacleSafety -> "rb2,safety,${if (intent.enabled) "on" else "off"}\n"
         is OutboundIntent.Horn -> "rb2,horn,${if (intent.enabled) "on" else "off"}\n"
         is OutboundIntent.Stop -> "rb2,stop\n"
         is OutboundIntent.AlertStop -> "rb2,stop,alert\n"
@@ -66,6 +69,32 @@ class RobocarV2ProtocolCodec {
                     InboundMessage.Error("MALFORMED_PONG")
                 } else {
                     InboundMessage.Pong(seq)
+                }
+            }
+            "voltage" -> {
+                val millivolts = parts.getOrNull(2)?.toIntOrNull()
+                val filteredMillivolts = if (parts.size == 4) parts[3].toIntOrNull() else millivolts
+                if (parts.size !in 3..4 ||
+                    millivolts == null || millivolts !in 0..20_000 ||
+                    filteredMillivolts == null || filteredMillivolts !in 0..20_000
+                ) {
+                    InboundMessage.Error("MALFORMED_VOLTAGE")
+                } else {
+                    InboundMessage.Voltage(millivolts, filteredMillivolts)
+                }
+            }
+            "distance" -> {
+                val rawCentimeters = parts.getOrNull(2)?.toIntOrNull()
+                val blocked = parts.getOrNull(3)
+                if (parts.size != 4 || rawCentimeters == null ||
+                    rawCentimeters !in 0..400 || (blocked != "0" && blocked != "1")
+                ) {
+                    InboundMessage.Error("MALFORMED_DISTANCE")
+                } else {
+                    InboundMessage.Distance(
+                        centimeters = rawCentimeters.takeIf { it >= 2 },
+                        obstacleDetected = blocked == "1"
+                    )
                 }
             }
             "status" -> {

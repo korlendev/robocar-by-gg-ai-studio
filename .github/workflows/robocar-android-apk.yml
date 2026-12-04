@@ -81,6 +81,8 @@ jobs:
         run: |
           arduino-cli core update-index
           arduino-cli core install arduino:avr@1.8.6
+          arduino-cli compile --fqbn arduino:avr:uno --build-property compiler.cpp.extra_flags=-DROBOCAR_VOLTAGE_DIVIDER_ENABLED=0 firmware/p6/robocar_p6
+          arduino-cli compile --fqbn arduino:avr:uno --build-property compiler.cpp.extra_flags=-DROBOCAR_VOLTAGE_DIVIDER_ENABLED=1 firmware/p6/robocar_p6
           arduino-cli compile --fqbn arduino:avr:uno firmware/p6/robocar_p6
 
       - name: Package clean source ZIP

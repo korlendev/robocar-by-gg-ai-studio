@@ -143,7 +143,6 @@ private fun RobocarAppShell(
                 state = state,
                 activeRoute = route,
                 onSelectRoute = { route = it },
-                onSelectControlMode = viewModel::selectControlMode,
                 onOpenBluetooth = openBluetoothDialog
             )
         }
@@ -176,8 +175,8 @@ private fun RobocarAppShell(
                     state = state,
                     modifier = contentModifier,
                     onLanguageChange = viewModel::updateLanguage,
-                    onDefaultModeChange = viewModel::updateDefaultControlMode,
                     onTrimChange = viewModel::updateTrimOffset,
+                    onObstacleSafetyChange = viewModel::setObstacleSafetyEnabled,
                     onReset = viewModel::resetSettings
                 )
             }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.robocar.controller"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.7.0"
+        versionCode = 25
+        versionName = "0.8.9"
     }
 
     buildTypes {

@@ -3,8 +3,8 @@ package com.robocar.controller.protocol
 import com.robocar.controller.domain.model.DifferentialCommand
 
 /**
- * Bounds ROBOCAR v2 joystick traffic to 10 Hz, leaving enough time for the
- * Arduino UNO SoftwareSerial link to return ACK frames at 9600 baud.
+ * Bounds drive samples to the same 10 Hz ceiling as the shared half-duplex
+ * writer. The production ViewModel uses its conflated latest-command writer.
  * Zero-output updates bypass this input-sampling limiter. The shared P6 writer
  * still enforces a 100 ms wire gap for all frames so UNO SoftwareSerial can
  * finish ACK/PONG transmission before receiving the next host frame.

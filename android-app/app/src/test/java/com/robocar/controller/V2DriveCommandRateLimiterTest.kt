@@ -9,7 +9,7 @@ import org.junit.Test
 class V2DriveCommandRateLimiterTest {
 
     @Test
-    fun sendsFirstCommandImmediatelyAndCapsSubsequentUpdatesAt10Hz() {
+    fun sendsFirstCommandImmediatelyAndUsesThe100msSampleInterval() {
         val limiter = V2DriveCommandRateLimiter()
         assertTrue(limiter.shouldSend(DifferentialCommand(100, 100), 1_000L))
         assertFalse(limiter.shouldSend(DifferentialCommand(140, 140), 1_050L))

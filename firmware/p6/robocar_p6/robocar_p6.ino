@@ -14,14 +14,60 @@ const uint8_t IN3 = 8;
 const uint8_t IN4 = 9;
 const uint8_t ENB = 10;
 
-// Optional buzzer output stays disabled until the recovered part and its
-// external driver are identified and reviewed.
-#define ROBOCAR_BUZZER_DRIVER_ENABLED 0
-const uint8_t BUZZER_PIN = 11; // ATmega328P OC2A / Timer2 hardware output
-const uint8_t BUZZER_TIMER2_TOP = 103; // ~2.4 kHz at 16 MHz / 32
+// Enable a 3-pin ACTIVE buzzer module that has a documented logic input
+// and its own onboard driver. This is not for a bare 2-wire buzzer element.
+#define ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1
 
-const uint32_t WATCHDOG_TIMEOUT_MS = 1250;
+// The user's 3-pin 5V/GND/I/O module behaves as active-LOW:
+// I/O LOW = buzzer ON; I/O HIGH = buzzer OFF.
+// Override only if the exact module documentation proves otherwise.
+#ifndef ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL
+#define ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL LOW
+#endif
+
+// Battery voltage measurement uses the verified 4.95 kΩ / 4.97 kΩ divider.
+// Set this to 0 at build time to produce a firmware image without voltage polling.
+#ifndef ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+#define ROBOCAR_VOLTAGE_DIVIDER_ENABLED 1
+#endif
+const uint8_t BATTERY_SENSE_PIN = A0;
+const uint16_t BATTERY_DIVIDER_TOP_OHMS = 4950;
+const uint16_t BATTERY_DIVIDER_BOTTOM_OHMS = 4970;
+const uint16_t BATTERY_ADC_REFERENCE_MV = 5000; // Calibrate to measured UNO 5V/AVcc if needed.
+uint32_t batteryVoltageFilteredMv = 0;
+bool batteryVoltageFilterInitialized = false;
+const uint8_t BUZZER_PIN = 11; // D11 logic output to the active buzzer module I/O pin
+
+const uint32_t WATCHDOG_TIMEOUT_MS = 850;
+const uint8_t ULTRASONIC_TRIG_PIN = 12;
+const uint8_t ULTRASONIC_ECHO_PIN = 2;
+const uint16_t OBSTACLE_STOP_DISTANCE_CM = 25;
+const uint16_t OBSTACLE_RELEASE_DISTANCE_CM = 30;
+const uint32_t ULTRASONIC_INTERVAL_MS = 70;
+const uint32_t ULTRASONIC_TIMEOUT_US = 25000UL;
+const uint32_t ULTRASONIC_FRESH_MS = 400UL;
 const uint8_t MAX_FRAME_LENGTH = 79;
+
+enum UltrasonicPhase : uint8_t {
+  ULTRASONIC_IDLE,
+  ULTRASONIC_WAIT_RISE,
+  ULTRASONIC_WAIT_FALL
+};
+
+UltrasonicPhase ultrasonicPhase = ULTRASONIC_IDLE;
+uint32_t ultrasonicPhaseAtUs = 0;
+uint32_t ultrasonicEchoStartUs = 0;
+uint32_t lastUltrasonicTriggerAtMs = 0;
+uint32_t lastDistanceAtMs = 0;
+uint32_t nextObstacleWarningAtMs = 0;
+uint16_t ultrasonicDistanceCm = 0;
+bool ultrasonicDistanceValid = false;
+bool obstacleSafetyEnabled = false;
+bool obstacleStopLatched = false;
+int16_t requestedLeft = 0;
+int16_t requestedRight = 0;
+int16_t appliedLeft = 0;
+int16_t appliedRight = 0;
 
 char frameBuffer[MAX_FRAME_LENGTH + 1];
 uint8_t frameLength = 0;
@@ -42,6 +88,7 @@ const BeepNote CONNECTED_BEEP[] = { { 90, 0 } };
 const BeepNote DISCONNECTED_BEEP[] = { { 100, 65 }, { 170, 0 } };
 const BeepNote LINK_LOST_BEEP[] = { { 180, 80 }, { 260, 0 } };
 const BeepNote ERROR_BEEP[] = { { 65, 65 }, { 65, 65 }, { 140, 0 } };
+BeepNote OBSTACLE_WARNING_BEEP = { 60, 0 };
 
 const BeepNote* activeBeepPattern = NULL;
 uint8_t activeBeepCount = 0;
@@ -51,23 +98,18 @@ uint32_t currentBeepOffAt = 0;
 bool beepTonePlaying = false;
 bool hornActive = false;
 
-void startBuzzerWave() {
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
-  // Toggle OC2A in hardware; do not add a periodic tone ISR to SoftwareSerial.
-  pinMode(BUZZER_PIN, OUTPUT);
-  OCR2A = BUZZER_TIMER2_TOP;
-  TCNT2 = 0;
-  TCCR2A = _BV(WGM21) | _BV(COM2A0);
-  TCCR2B = _BV(CS21) | _BV(CS20);
-#endif
-}
-
-void stopBuzzerWave() {
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
-  TCCR2A = _BV(WGM21);
-  TCCR2B = 0;
-  TCNT2 = 0;
-  digitalWrite(BUZZER_PIN, LOW);
+void setBuzzerOutput(bool enabled) {
+#if ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED
+  // An active buzzer has its own oscillator: hold its logic input ON/OFF.
+  // No Timer2/PWM tone generation is required.
+  const uint8_t inactiveLevel =
+      (ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL == HIGH) ? LOW : HIGH;
+  digitalWrite(
+      BUZZER_PIN,
+      enabled ? ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL : inactiveLevel
+  );
+#else
+  (void)enabled;
 #endif
 }
 
@@ -77,7 +119,7 @@ void stopBuzzer() {
   activeBeepCount = 0;
   activeBeepIndex = 0;
   beepTonePlaying = false;
-  stopBuzzerWave();
+  setBuzzerOutput(false);
 }
 
 void startBeepPattern(const BeepNote* pattern, uint8_t count) {
@@ -115,36 +157,63 @@ void setHorn(bool enabled) {
     activeBeepPattern = NULL;
     activeBeepCount = 0;
     beepTonePlaying = false;
-    startBuzzerWave();
+    setBuzzerOutput(true);
   } else {
-    stopBuzzerWave();
+    setBuzzerOutput(false);
   }
 }
 
 void updateBuzzer() {
-  if (hornActive || activeBeepPattern == NULL) return;
+  if (hornActive) return;
   const uint32_t now = millis();
 
-  if (beepTonePlaying && (int32_t)(now - currentBeepOffAt) >= 0) {
-    stopBuzzerWave();
-    beepTonePlaying = false;
-  }
+  // Event tones (connect/disconnect/error) take priority over proximity alerts.
+  if (activeBeepPattern != NULL) {
+    if (beepTonePlaying && (int32_t)(now - currentBeepOffAt) >= 0) {
+      setBuzzerOutput(false);
+      beepTonePlaying = false;
+    }
 
-  if (beepTonePlaying || (int32_t)(now - nextBeepAt) < 0) return;
-  if (activeBeepIndex >= activeBeepCount) {
-    activeBeepPattern = NULL;
-    activeBeepCount = 0;
+    if (beepTonePlaying || (int32_t)(now - nextBeepAt) < 0) return;
+    if (activeBeepIndex >= activeBeepCount) {
+      activeBeepPattern = NULL;
+      activeBeepCount = 0;
+      return;
+    }
+
+    const BeepNote note = activeBeepPattern[activeBeepIndex++];
+    setBuzzerOutput(true);
+    beepTonePlaying = true;
+    currentBeepOffAt = now + note.durationMs;
+    nextBeepAt = currentBeepOffAt + note.gapMs;
     return;
   }
 
-  const BeepNote note = activeBeepPattern[activeBeepIndex++];
-  startBuzzerWave();
-  beepTonePlaying = true;
-  currentBeepOffAt = now + note.durationMs;
-  nextBeepAt = currentBeepOffAt + note.gapMs;
+  const bool distanceFresh = ultrasonicDistanceValid &&
+      (uint32_t)(now - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
+  if (!obstacleSafetyEnabled || !distanceFresh || ultrasonicDistanceCm > 100) {
+    nextObstacleWarningAtMs = 0;
+    return;
+  }
+
+  uint16_t intervalMs = 800;
+  if (ultrasonicDistanceCm <= OBSTACLE_STOP_DISTANCE_CM) intervalMs = 140;
+  else if (ultrasonicDistanceCm <= 40) intervalMs = 230;
+  else if (ultrasonicDistanceCm <= 60) intervalMs = 420;
+
+  if (nextObstacleWarningAtMs == 0 || (int32_t)(now - nextObstacleWarningAtMs) >= 0) {
+    // Short active-buzzer alert pulse; only scheduled while obstacle safety is ON.
+    OBSTACLE_WARNING_BEEP = { 60, 0 };
+    startBeepPattern(&OBSTACLE_WARNING_BEEP, 1);
+    nextObstacleWarningAtMs = now + intervalMs;
+  }
 }
 
 void stopMotors() {
+  requestedLeft = 0;
+  requestedRight = 0;
+  appliedLeft = 0;
+  appliedRight = 0;
   analogWrite(ENA, 0);
   analogWrite(ENB, 0);
   digitalWrite(IN1, LOW);
@@ -173,19 +242,39 @@ void setChannel(int16_t value, uint8_t enablePin, uint8_t inputA, uint8_t inputB
   analogWrite(enablePin, (uint8_t)abs(bounded));
 }
 
+void updateDriveOutputs() {
+  if (requestedLeft != appliedLeft) {
+    setChannel(requestedLeft, ENA, IN1, IN2);
+    appliedLeft = requestedLeft;
+  }
+  if (requestedRight != appliedRight) {
+    setChannel(requestedRight, ENB, IN3, IN4);
+    appliedRight = requestedRight;
+  }
+}
+
 void applyDrive(int16_t left, int16_t right) {
-  // Logical left channel = L298N channel A; logical right channel = channel B.
-  // Physical side assignment must match the assembled chassis.
-  setChannel(left, ENA, IN1, IN2);
-  setChannel(right, ENB, IN3, IN4);
+  // A front-only sensor cannot choose a safe alternate route. It only blocks
+  // forward commands; reverse remains available for backing away.
+  if (obstacleStopLatched && (left > 0 || right > 0)) {
+    requestedLeft = 0;
+    requestedRight = 0;
+  } else {
+    requestedLeft = left;
+    requestedRight = right;
+  }
+  updateDriveOutputs();
 }
 
 void sendReady() {
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,buzzer+bye"));
-#else
-  HC05.println(F("rb2,ready,ROBOCAR-UNO,2,bye"));
+  HC05.print(F("rb2,ready,ROBOCAR-UNO,2,bye+distance+safety"));
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+  HC05.print(F("+voltage"));
 #endif
+#if ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED
+  HC05.print(F("+buzzer"));
+#endif
+  HC05.println();
 }
 
 void sendAck(uint16_t sequence) {
@@ -205,7 +294,8 @@ void sendError(const __FlashStringHelper* code) {
 }
 
 void sendInvalidCharacterError(uint8_t badByte) {
-  playErrorBeep();
+  // UART corruption is a transport diagnostic, not an audible user error.
+  // Keep this response quiet so repeated noise cannot create a buzzer loop.
   HC05.print(F("rb2,err,INVALID_CHARACTER_0x"));
   if (badByte < 0x10) HC05.print('0');
   HC05.println(badByte, HEX);
@@ -213,6 +303,161 @@ void sendInvalidCharacterError(uint8_t badByte) {
 
 void sendWatchdogStatus() {
   HC05.println(F("rb2,status,ROBOCAR-P6,0,0,tripped"));
+}
+
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+uint32_t readBatteryVoltageMillivolts() {
+  // Discard the first ADC conversion, then average 32 samples to reduce
+  // switching noise from the motor driver and the 5V regulator.
+  (void)analogRead(BATTERY_SENSE_PIN);
+  uint32_t total = 0;
+  for (uint8_t sample = 0; sample < 32; ++sample) {
+    total += (uint16_t)analogRead(BATTERY_SENSE_PIN);
+  }
+  const uint16_t raw = (uint16_t)((total + 16UL) / 32UL);
+  if (raw <= 1U || raw >= 1022U) return 0UL;
+
+  const uint32_t adcPinMillivolts =
+      ((uint32_t)raw * BATTERY_ADC_REFERENCE_MV + 511UL) / 1023UL;
+  const uint32_t dividerNumerator =
+      (uint32_t)BATTERY_DIVIDER_TOP_OHMS + BATTERY_DIVIDER_BOTTOM_OHMS;
+  return (adcPinMillivolts * dividerNumerator +
+          BATTERY_DIVIDER_BOTTOM_OHMS / 2UL) /
+         BATTERY_DIVIDER_BOTTOM_OHMS;
+}
+
+void sendBatteryVoltageTelemetry() {
+  const uint32_t measuredMillivolts = readBatteryVoltageMillivolts();
+  if (measuredMillivolts == 0UL) return;
+
+  // Keep the actual averaged voltage for display, but low-pass the SOC input
+  // so motor-start voltage sag does not make the battery percentage jump.
+  if (!batteryVoltageFilterInitialized) {
+    batteryVoltageFilteredMv = measuredMillivolts;
+    batteryVoltageFilterInitialized = true;
+  } else {
+    batteryVoltageFilteredMv =
+        (batteryVoltageFilteredMv * 3UL + measuredMillivolts + 2UL) / 4UL;
+  }
+
+  HC05.print(F("rb2,voltage,"));
+  HC05.print(measuredMillivolts);
+  HC05.print(',');
+  HC05.println(batteryVoltageFilteredMv);
+}
+#endif
+
+void updateObstacleInterlockFromDistance() {
+  if (!obstacleSafetyEnabled) {
+    obstacleStopLatched = false;
+    return;
+  }
+
+  const bool distanceFresh = ultrasonicDistanceValid &&
+      (uint32_t)(millis() - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
+
+  // No echo / no valid sample means there is no measured near obstacle.
+  // Do not hold a forward lock solely because the sensor reports "-- cm".
+  // If a previous close-range latch is cleared by a missing reading, the
+  // cancelled drive target remains zero; a fresh operator command is required.
+  if (!distanceFresh) {
+    obstacleStopLatched = false;
+    return;
+  }
+
+  if (ultrasonicDistanceCm <= OBSTACLE_STOP_DISTANCE_CM) {
+    if (!obstacleStopLatched) {
+      obstacleStopLatched = true;
+      // Cancel a current forward target only once. Reverse remains available.
+      // Clearing/disabling the latch never resumes the cancelled motor target.
+      if (requestedLeft > 0 || requestedRight > 0) {
+        requestedLeft = 0;
+        requestedRight = 0;
+        updateDriveOutputs();
+      }
+    }
+  } else if (ultrasonicDistanceCm >= OBSTACLE_RELEASE_DISTANCE_CM) {
+    obstacleStopLatched = false;
+  }
+}
+
+void setObstacleSafetyEnabled(bool enabled) {
+  obstacleSafetyEnabled = enabled;
+  nextObstacleWarningAtMs = 0;
+  if (!enabled) {
+    obstacleStopLatched = false;
+    if (activeBeepPattern == &OBSTACLE_WARNING_BEEP) {
+      activeBeepPattern = NULL;
+      activeBeepCount = 0;
+      activeBeepIndex = 0;
+      beepTonePlaying = false;
+      setBuzzerOutput(false);
+    }
+    return;
+  }
+  updateObstacleInterlockFromDistance();
+}
+
+void publishUltrasonicMeasurement(uint16_t centimeters, bool valid) {
+  ultrasonicDistanceValid = valid;
+  if (valid) {
+    ultrasonicDistanceCm = centimeters;
+    lastDistanceAtMs = millis();
+  }
+  // Re-evaluate on invalid/no-echo samples; no echo clears the proximity latch.
+  updateObstacleInterlockFromDistance();
+}
+
+void updateUltrasonicSensor() {
+  const uint32_t nowUs = micros();
+  const uint32_t nowMs = millis();
+
+  if (ultrasonicPhase == ULTRASONIC_IDLE) {
+    if ((uint32_t)(nowMs - lastUltrasonicTriggerAtMs) < ULTRASONIC_INTERVAL_MS) return;
+
+    digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
+    delayMicroseconds(2);
+    digitalWrite(ULTRASONIC_TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
+
+    lastUltrasonicTriggerAtMs = nowMs;
+    ultrasonicPhaseAtUs = micros();
+    ultrasonicPhase = ULTRASONIC_WAIT_RISE;
+    return;
+  }
+
+  if (ultrasonicPhase == ULTRASONIC_WAIT_RISE) {
+    if (digitalRead(ULTRASONIC_ECHO_PIN) == HIGH) {
+      ultrasonicEchoStartUs = micros();
+      ultrasonicPhase = ULTRASONIC_WAIT_FALL;
+    } else if ((uint32_t)(nowUs - ultrasonicPhaseAtUs) >= ULTRASONIC_TIMEOUT_US) {
+      publishUltrasonicMeasurement(0, false);
+      ultrasonicPhase = ULTRASONIC_IDLE;
+    }
+    return;
+  }
+
+  if (ultrasonicPhase == ULTRASONIC_WAIT_FALL) {
+    if (digitalRead(ULTRASONIC_ECHO_PIN) == LOW) {
+      const uint32_t echoDurationUs = (uint32_t)(nowUs - ultrasonicEchoStartUs);
+      const uint16_t centimeters = (uint16_t)(echoDurationUs / 58UL);
+      publishUltrasonicMeasurement(centimeters, centimeters >= 2 && centimeters <= 400);
+      ultrasonicPhase = ULTRASONIC_IDLE;
+    } else if ((uint32_t)(nowUs - ultrasonicEchoStartUs) >= ULTRASONIC_TIMEOUT_US) {
+      publishUltrasonicMeasurement(0, false);
+      ultrasonicPhase = ULTRASONIC_IDLE;
+    }
+  }
+}
+
+void sendDistanceTelemetry() {
+  const bool fresh = ultrasonicDistanceValid &&
+      (uint32_t)(millis() - lastDistanceAtMs) <= ULTRASONIC_FRESH_MS;
+  HC05.print(F("rb2,distance,"));
+  HC05.print(fresh ? ultrasonicDistanceCm : 0);
+  HC05.print(',');
+  HC05.println(obstacleStopLatched ? 1 : 0);
 }
 
 bool parseUnsigned16(const char* text, uint16_t* value) {
@@ -287,6 +532,7 @@ void processFrame(char* frame) {
     }
     sessionActive = true;
     lastHostFrameAt = millis();
+    setObstacleSafetyEnabled(false);
     setHorn(false);
     playConnectedBeep();
     sendReady();
@@ -313,6 +559,7 @@ void processFrame(char* frame) {
       return;
     }
     stopMotors();
+    setObstacleSafetyEnabled(false);
     setHorn(false);
     sessionActive = false;
     hasLastSequence = false;
@@ -323,6 +570,42 @@ void processFrame(char* frame) {
 
   if (!sessionActive) {
     sendError(F("SESSION_REQUIRED"));
+    return;
+  }
+
+  if (strcmp(tokens[1], "distance") == 0) {
+    if (count != 2) {
+      sendError(F("MALFORMED_DISTANCE_REQUEST"));
+      return;
+    }
+    lastHostFrameAt = millis();
+    sendDistanceTelemetry();
+    return;
+  }
+
+  if (strcmp(tokens[1], "safety") == 0) {
+    if (count != 3 ||
+        (strcmp(tokens[2], "on") != 0 && strcmp(tokens[2], "off") != 0)) {
+      sendError(F("MALFORMED_SAFETY"));
+      return;
+    }
+    lastHostFrameAt = millis();
+    setObstacleSafetyEnabled(strcmp(tokens[2], "on") == 0);
+    HC05.println(F("rb2,ack,0"));
+    return;
+  }
+
+  if (strcmp(tokens[1], "voltage") == 0) {
+    if (count != 2) {
+      sendError(F("MALFORMED_VOLTAGE_REQUEST"));
+      return;
+    }
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+    lastHostFrameAt = millis();
+    sendBatteryVoltageTelemetry();
+#else
+    sendError(F("VOLTAGE_DISABLED"));
+#endif
     return;
   }
 
@@ -424,20 +707,38 @@ void setup() {
   pinMode(IN3, OUTPUT);
   pinMode(IN4, OUTPUT);
   pinMode(ENB, OUTPUT);
-#if ROBOCAR_BUZZER_DRIVER_ENABLED
+#if ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED
+  // Preload the inactive level before switching the pin to OUTPUT.
+  // This prevents the AVR's default LOW output latch from turning on an
+  // active-LOW buzzer during setup.
+  const uint8_t buzzerInactiveLevel =
+      (ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL == HIGH) ? LOW : HIGH;
+  digitalWrite(BUZZER_PIN, buzzerInactiveLevel);
   pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, buzzerInactiveLevel);
 #endif
+  pinMode(ULTRASONIC_TRIG_PIN, OUTPUT);
+  pinMode(ULTRASONIC_ECHO_PIN, INPUT);
+  digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
   stopBuzzer();
   stopMotors();
+#if ROBOCAR_VOLTAGE_DIVIDER_ENABLED
+  pinMode(BATTERY_SENSE_PIN, INPUT);
+  analogReference(DEFAULT);
+#endif
   HC05.begin(9600);
 }
 
 void loop() {
   readBluetoothFrames();
+  updateUltrasonicSensor();
+  // Also check freshness continuously in case echo stops without a valid sample.
+  updateObstacleInterlockFromDistance();
 
   if (sessionActive &&
       (uint32_t)(millis() - lastHostFrameAt) > WATCHDOG_TIMEOUT_MS) {
     stopMotors();
+    setObstacleSafetyEnabled(false);
     setHorn(false);
     sessionActive = false;
     hasLastSequence = false;

@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,10 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -40,23 +35,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.robocar.controller.domain.model.ControlMode
 import com.robocar.controller.ui.theme.AccentCyan
 import com.robocar.controller.ui.theme.AccentIndigo
 import com.robocar.controller.ui.theme.StatusAmber
 import com.robocar.controller.ui.theme.SurfacePanel
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
 fun ThrottleDeck(
-    mode: ControlMode,
     throttleY: Float,
     isVi: Boolean,
     onThrottleChange: (Float) -> Unit,
@@ -74,7 +65,7 @@ fun ThrottleDeck(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -106,12 +97,11 @@ fun ThrottleDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(top = 6.dp)
+                    .padding(top = 4.dp)
             ) {
-                if (mode == ControlMode.SPLIT_PADS) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         TactileDrivePad(
                             label = if (isVi) "TIẾN" else "FORWARD",
@@ -149,15 +139,6 @@ fun ThrottleDeck(
                             ReverseThrusterVector(active = isReverse)
                         }
                     }
-                } else {
-                    VerticalThrottleStick(
-                        throttleY = throttleY,
-                        forwardLabel = if (isVi) "TIẾN" else "FORWARD",
-                        reverseLabel = if (isVi) "LÙI" else "REVERSE",
-                        onThrottleChange = onThrottleChange,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
             }
         }
     }
@@ -165,7 +146,6 @@ fun ThrottleDeck(
 
 @Composable
 fun SteeringDeck(
-    mode: ControlMode,
     steeringX: Float,
     isVi: Boolean,
     onSteeringChange: (Float) -> Unit,
@@ -183,7 +163,7 @@ fun SteeringDeck(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -212,9 +192,8 @@ fun SteeringDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(top = 6.dp)
+                    .padding(top = 4.dp)
             ) {
-                if (mode == ControlMode.SPLIT_PADS) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -255,256 +234,7 @@ fun SteeringDeck(
                             TurnRightVector(active = isRight)
                         }
                     }
-                } else {
-                    HorizontalSteeringStick(
-                        steeringX = steeringX,
-                        leftLabel = if (isVi) "TRÁI" else "LEFT",
-                        rightLabel = if (isVi) "PHẢI" else "RIGHT",
-                        onSteeringChange = onSteeringChange,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
             }
-        }
-    }
-}
-
-@Composable
-private fun VerticalThrottleStick(
-    throttleY: Float,
-    forwardLabel: String,
-    reverseLabel: String,
-    onThrottleChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = forwardLabel,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF67E8F9)
-        )
-
-        BoxWithConstraints(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .width(64.dp)
-                .weight(1f)
-                .clip(CircleShape)
-                .background(Color(0xFF070B12))
-                .border(2.dp, AccentCyan.copy(alpha = 0.38f), CircleShape)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val knobHalfPx = 22.dp.toPx()
-                        val halfTravel = ((size.height / 2f) - knobHalfPx).coerceAtLeast(16f)
-                        fun dispatch(posY: Float) {
-                            val center = size.height / 2f
-                            val normalized = ((center - posY) / halfTravel).coerceIn(-1f, 1f)
-                            onThrottleChange(normalized)
-                        }
-                        dispatch(down.position.y)
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                change.consume()
-                                dispatch(change.position.y)
-                            }
-                        } finally {
-                            onThrottleChange(0f)
-                        }
-                    }
-                }
-        ) {
-            val density = LocalDensity.current
-            val heightPx = with(density) { maxHeight.toPx() }
-            val knobHeightPx = with(density) { 42.dp.toPx() }
-            val halfTravelPx = ((heightPx / 2f) - knobHeightPx / 2f - with(density) { 6.dp.toPx() }).coerceAtLeast(12f)
-            val offsetY = (-throttleY * halfTravelPx).roundToInt()
-
-            // Center neutral line
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .height(1.dp)
-                    .background(Color(0xFF334155))
-            )
-
-            // Active proportional power trace from center
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                if (abs(throttleY) > 0.02f) {
-                    val barLen = abs(throttleY) * halfTravelPx
-                    val topY = if (throttleY > 0f) cy - barLen else cy
-                    drawRoundRect(
-                        color = if (throttleY > 0f) AccentCyan else StatusAmber,
-                        topLeft = Offset(cx - 5f, topY),
-                        size = Size(10f, barLen),
-                        cornerRadius = CornerRadius(5f, 5f)
-                    )
-                }
-            }
-
-            // Draggable Pill Knob
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .offset { IntOffset(0, offsetY) }
-                    .size(width = 52.dp, height = 40.dp)
-                    .background(
-                        color = if (abs(throttleY) > 0.05f) Color(0xFF16324A) else Color(0xFF142033),
-                        shape = CircleShape
-                    )
-                    .border(
-                        width = 2.dp,
-                        color = if (throttleY < -0.05f) StatusAmber else AccentCyan.copy(alpha = 0.75f),
-                        shape = CircleShape
-                    )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 24.dp, height = 4.dp)
-                        .background(
-                            color = if (throttleY < -0.05f) Color(0xFFFCD34D) else Color(0xFF67E8F9),
-                            shape = CircleShape
-                        )
-                )
-            }
-        }
-
-        Text(
-            text = reverseLabel,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFFFCD34D)
-        )
-    }
-}
-
-@Composable
-private fun HorizontalSteeringStick(
-    steeringX: Float,
-    leftLabel: String,
-    rightLabel: String,
-    onSteeringChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        BoxWithConstraints(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF070B12))
-                .border(2.dp, AccentIndigo.copy(alpha = 0.38f), CircleShape)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val knobHalfPx = 22.dp.toPx()
-                        val halfTravel = ((size.width / 2f) - knobHalfPx).coerceAtLeast(16f)
-                        fun dispatch(posX: Float) {
-                            val center = size.width / 2f
-                            val normalized = ((posX - center) / halfTravel).coerceIn(-1f, 1f)
-                            onSteeringChange(normalized)
-                        }
-                        dispatch(down.position.x)
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                change.consume()
-                                dispatch(change.position.x)
-                            }
-                        } finally {
-                            onSteeringChange(0f)
-                        }
-                    }
-                }
-        ) {
-            val density = LocalDensity.current
-            val widthPx = with(density) { maxWidth.toPx() }
-            val knobWidthPx = with(density) { 40.dp.toPx() }
-            val halfTravelPx = ((widthPx / 2f) - knobWidthPx / 2f - with(density) { 6.dp.toPx() }).coerceAtLeast(12f)
-            val offsetX = (steeringX * halfTravelPx).roundToInt()
-
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(vertical = 10.dp)
-                    .width(1.dp)
-                    .background(Color(0xFF334155))
-            )
-
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                if (abs(steeringX) > 0.02f) {
-                    val barLen = abs(steeringX) * halfTravelPx
-                    val leftX = if (steeringX < 0f) cx - barLen else cx
-                    drawRoundRect(
-                        color = AccentIndigo,
-                        topLeft = Offset(leftX, cy - 5f),
-                        size = Size(barLen, 10f),
-                        cornerRadius = CornerRadius(5f, 5f)
-                    )
-                }
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .offset { IntOffset(offsetX, 0) }
-                    .size(width = 40.dp, height = 48.dp)
-                    .background(
-                        color = if (abs(steeringX) > 0.05f) AccentIndigo.copy(alpha = 0.35f) else Color(0xFF151E33),
-                        shape = CircleShape
-                    )
-                    .border(
-                        width = 2.dp,
-                        color = if (abs(steeringX) > 0.05f) Color(0xFFA5B4FC) else AccentIndigo.copy(alpha = 0.65f),
-                        shape = CircleShape
-                    )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 4.dp, height = 20.dp)
-                        .background(Color(0xFFA5B4FC), CircleShape)
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = leftLabel,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFA5B4FC)
-            )
-            Text(
-                text = rightLabel,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFA5B4FC)
-            )
         }
     }
 }
@@ -571,16 +301,21 @@ private fun TactileDrivePad(
                 .border(2.dp, borderColor, RoundedCornerShape(12.dp))
         ) {
             Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.Center
             ) {
                 icon()
                 Text(
                     text = label,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = if (active) Color.White else Color(0xFFE2E8F0)
+                    letterSpacing = 0.35.sp,
+                    color = if (active) Color.White else Color(0xFFE2E8F0),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             }
         }
@@ -589,7 +324,7 @@ private fun TactileDrivePad(
 
 @Composable
 private fun ForwardThrusterVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         val lower = Path().apply {
@@ -624,7 +359,7 @@ private fun ForwardThrusterVector(active: Boolean) {
 
 @Composable
 private fun ReverseThrusterVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         drawLine(
@@ -659,7 +394,7 @@ private fun ReverseThrusterVector(active: Boolean) {
 
 @Composable
 private fun TurnLeftVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         val curve = Path().apply {
@@ -696,7 +431,7 @@ private fun TurnLeftVector(active: Boolean) {
 
 @Composable
 private fun TurnRightVector(active: Boolean) {
-    Canvas(modifier = Modifier.size(32.dp)) {
+    Canvas(modifier = Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         val curve = Path().apply {
