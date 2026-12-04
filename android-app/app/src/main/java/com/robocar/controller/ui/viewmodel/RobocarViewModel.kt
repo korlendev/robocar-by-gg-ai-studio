@@ -43,8 +43,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
-private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 2500L
-private const val DISTANCE_POLL_INTERVAL_MS = 700L
+private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 5000L
+private const val DISTANCE_POLL_INTERVAL_MS = 1000L
 
 data class RobocarUiState(
     val isMockMode: Boolean = true,
@@ -265,12 +265,18 @@ class RobocarViewModel(
                         )
                     )
                 }
+                val socketFailure = !transport.isMock && event.state == ConnectionState.ERROR
                 appendLog(
-                    LogCategory.LINK,
-                    if (transport.isMock) "Simulated demo link stopped" else "Bluetooth disconnected",
+                    if (socketFailure) LogCategory.ERROR else LogCategory.LINK,
+                    when {
+                        transport.isMock -> "Simulated demo link stopped"
+                        socketFailure -> "Bluetooth link lost"
+                        else -> "Bluetooth disconnected"
+                    },
                     listOfNotNull(
                         event.reason,
-                        if (!transport.isMock) "Check the preceding protocol/transport event to distinguish a firmware rejection from an RFCOMM link loss." else null
+                        if (socketFailure) "Drive remains stopped. Reconnect manually after checking the HC-05 link; no automatic motion restore is attempted."
+                        else if (!transport.isMock) "The session is disarmed and movement is not restored automatically." else null
                     ).joinToString(" · ")
                 )
             }
@@ -781,7 +787,9 @@ class RobocarViewModel(
                         )
                     } else state
                 }
-                appendLog(LogCategory.ERROR, "Connection failed", error.message)
+                if (transport.connectionState.value != ConnectionState.ERROR) {
+                    appendLog(LogCategory.ERROR, "Connection failed", error.message)
+                }
             }
         }
     }
