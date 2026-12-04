@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -212,6 +213,8 @@ fun SpeedometerGauge(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        // Shift the dial left and reserve a wider, dedicated lane for telemetry.
+                        .graphicsLayer { translationX = -12.dp.toPx() }
                 ) {
                     val radius = minOf(size.width * 0.37f, size.height * 0.49f).coerceAtLeast(22f * density)
                     val scale = radius / 47f
@@ -386,7 +389,7 @@ fun SpeedometerGauge(
                 Row(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .width(126.dp),
+                        .width(150.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -402,7 +405,8 @@ fun SpeedometerGauge(
                             .padding(start = 7.dp, end = 1.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        // Output percentage stays at the top of the telemetry rail.
+
+                        // Output percentage.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -442,13 +446,13 @@ fun SpeedometerGauge(
                                 .background(BorderSlate)
                         )
 
-                        // Dedicated fixed-height distance row: it cannot be pushed below the panel.
+                        // Distance and battery are side-by-side in one fixed-height row.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(32.dp),
+                                .height(56.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -463,6 +467,15 @@ fun SpeedometerGauge(
                                     softWrap = false
                                 )
                                 Text(
+                                    text = if (distanceValueLabel == "--") "-- cm" else distanceValueLabel,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = distanceAccent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
                                     text = distanceStatusLabel,
                                     fontSize = 7.sp,
                                     fontWeight = FontWeight.Bold,
@@ -472,76 +485,61 @@ fun SpeedometerGauge(
                                     overflow = TextOverflow.Clip
                                 )
                             }
-                            Text(
-                                text = if (distanceValueLabel == "--") "-- cm" else distanceValueLabel,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                color = distanceAccent,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(BorderSlate)
-                        )
-
-                        val batteryAccent = when {
-                            !batteryLive -> StatusAmber
-                            estimatedBatteryPercent != null && estimatedBatteryPercent <= 15 -> SafetyCrimson
-                            estimatedBatteryPercent != null && estimatedBatteryPercent <= 35 -> StatusAmber
-                            else -> Color(0xFF34D399)
-                        }
-                        val batteryPercentLabel = estimatedBatteryPercent?.let { it.toString() + "%" } ?: "--%"
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            AnimatedBatteryGlyph(
-                                percent = estimatedBatteryPercent,
-                                tint = batteryAccent,
-                                modifier = Modifier.size(width = 30.dp, height = 18.dp)
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(42.dp)
+                                    .background(BorderSlate)
                             )
+
                             Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(0.dp)
+                                modifier = Modifier.width(57.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                val batteryAccent = when {
+                                    !batteryLive -> StatusAmber
+                                    estimatedBatteryPercent != null && estimatedBatteryPercent <= 15 -> SafetyCrimson
+                                    estimatedBatteryPercent != null && estimatedBatteryPercent <= 35 -> StatusAmber
+                                    else -> Color(0xFF34D399)
+                                }
+                                val batteryPercentLabel = estimatedBatteryPercent?.let { it.toString() + "%" } ?: "--%"
                                 Row(
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
+                                    AnimatedBatteryGlyph(
+                                        percent = estimatedBatteryPercent,
+                                        tint = batteryAccent,
+                                        modifier = Modifier.size(width = 27.dp, height = 18.dp)
+                                    )
                                     Text(
                                         text = batteryPercentLabel,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 13.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Black,
                                         color = if (batteryLive) Color(0xFFE6FCFF) else StatusAmber,
                                         maxLines = 1,
                                         softWrap = false
                                     )
-                                    Text(
-                                        text = if (isVi) "PIN" else "BAT",
-                                        fontSize = 7.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF94A3B8),
-                                        maxLines = 1
-                                    )
                                 }
+                                Text(
+                                    text = if (isVi) "PIN" else "BAT",
+                                    fontSize = 7.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF94A3B8),
+                                    maxLines = 1
+                                )
                                 if (batteryLive) {
                                     Text(
-                                        text = batteryVoltageLabel + " · ƯỚC TÍNH",
+                                        text = batteryVoltageLabel,
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 7.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFFCBD5E1),
                                         maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Clip
+                                        softWrap = false
                                     )
                                 }
                             }
