@@ -73,7 +73,7 @@ class RobocarV2ProtocolCodec {
             }
             "voltage" -> {
                 val millivolts = parts.getOrNull(2)?.toIntOrNull()
-                val filteredMillivolts = parts.getOrNull(3)?.toIntOrNull() ?: millivolts
+                val filteredMillivolts = if (parts.size == 4) parts[3].toIntOrNull() else millivolts
                 if (parts.size !in 3..4 ||
                     millivolts == null || millivolts !in 0..20_000 ||
                     filteredMillivolts == null || filteredMillivolts !in 0..20_000
