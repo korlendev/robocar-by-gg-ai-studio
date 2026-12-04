@@ -221,10 +221,10 @@ private fun ObstacleSafetySettingsCard(
     val description = when {
         connected && !state.isObstacleSafetySupported ->
             if (isVi) "Firmware đang kết nối chưa hỗ trợ chế độ khóa va chạm. Hãy cập nhật firmware P6." else "Connected firmware does not support the obstacle interlock. Update P6 firmware."
-        state.settings.obstacleSafetyEnabled && !state.isBuzzerSupported && !state.isMockMode ->
-            if (isVi) "Khóa tiến đang bật; phần còi sẽ hoạt động khi firmware và phần cứng còi được kích hoạt." else "Forward lock is enabled; audible alerts will work after buzzer hardware is enabled in firmware."
+        !state.isBuzzerSupported && !state.isMockMode ->
+            if (isVi) "Tắt: chỉ đo khoảng cách. Bật: khóa tiến ở ≤25 cm, nhả ở ≥30 cm. Còi hiện chưa hoạt động vì firmware đang tắt ngõ ra buzzer." else "Off: distance display only. On: block forward at ≤25 cm and release at ≥30 cm. Audible alerts are unavailable because this firmware keeps the buzzer output disabled."
         else ->
-            if (isVi) "Tắt: chỉ hiển thị khoảng cách. Bật: khóa tiến khi vật cản ≤25 cm và cảnh báo còi nhanh hơn khi càng gần." else "Off: distance display only. On: block forward at ≤25 cm and beep faster as an obstacle gets closer."
+            if (isVi) "Tắt: chỉ hiển thị khoảng cách. Bật: khóa tiến khi vật cản ≤25 cm và nhả khóa ở ≥30 cm." else "Off: distance display only. On: block forward at ≤25 cm and release at ≥30 cm."
     }
 
     Surface(
