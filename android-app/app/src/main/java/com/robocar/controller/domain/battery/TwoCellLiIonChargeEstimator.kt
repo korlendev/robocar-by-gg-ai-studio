@@ -8,17 +8,20 @@ package com.robocar.controller.domain.battery
  * cell matching and ADC-reference error can move the displayed percentage.
  */
 object TwoCellLiIonChargeEstimator {
+    // Representative resting-voltage curve for a conventional 2S Li-ion pack.
+    // Pack/load/temperature/cell balance can shift the true SOC; never treat this
+    // voltage-only interpolation as a calibrated fuel gauge.
     private val voltagePoints = listOf(
-        6_000 to 0,
-        6_600 to 10,
-        6_900 to 20,
-        7_100 to 30,
-        7_300 to 40,
-        7_400 to 50,
-        7_600 to 60,
-        7_800 to 70,
-        7_900 to 80,
-        8_100 to 90,
+        6_700 to 0,
+        7_340 to 10,
+        7_440 to 20,
+        7_530 to 30,
+        7_560 to 40,
+        7_600 to 50,
+        7_720 to 60,
+        7_840 to 70,
+        7_960 to 80,
+        8_130 to 90,
         8_400 to 100
     )
 
