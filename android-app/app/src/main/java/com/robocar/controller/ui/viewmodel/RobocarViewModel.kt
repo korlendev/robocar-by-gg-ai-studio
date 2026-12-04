@@ -38,13 +38,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
-private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 5000L
-private const val DISTANCE_POLL_INTERVAL_MS = 1000L
+private const val BATTERY_VOLTAGE_POLL_INTERVAL_MS = 2000L
+private const val DISTANCE_POLL_INTERVAL_MS = 300L
+private const val V2_HEARTBEAT_INTERVAL_MS = 350L
 
 data class RobocarUiState(
     val isMockMode: Boolean = true,
@@ -63,6 +65,7 @@ data class RobocarUiState(
     val isBuzzerSupported: Boolean = false,
     val isBatteryVoltageSupported: Boolean = false,
     val batteryVoltageMv: Int? = null,
+    val batterySocVoltageMv: Int? = null,
     val isDistanceSensorSupported: Boolean = false,
     val isObstacleSafetySupported: Boolean = false,
     val obstacleDistanceCm: Int? = null,
@@ -99,6 +102,9 @@ class RobocarViewModel(
     private var motorTestJob: Job? = null
     private var connectJob: Job? = null
     private var disconnectJob: Job? = null
+    private var autoReconnectJob: Job? = null
+    private var batteryPollJob: Job? = null
+    private var distancePollJob: Job? = null
     private var pendingShutdownAck: CompletableDeferred<Unit>? = null
     private var lastLoggedCommand = DifferentialCommand(0, 0)
     private val transportWriteMutex = Mutex()
@@ -164,6 +170,8 @@ class RobocarViewModel(
                 sequence = 0
                 v2FrameWritePacer.reset()
                 heartbeatJob?.cancel()
+                batteryPollJob?.cancel()
+                distancePollJob?.cancel()
                 negotiationTimeoutJob?.cancel()
                 _uiState.update {
                     it.copy(
@@ -172,11 +180,12 @@ class RobocarViewModel(
                         activeDirection = DpadDirection.IDLE,
                         driveVector = DriveVector(0f, 0f),
                         command = DifferentialCommand(0, 0),
-                        isEmergencyStopped = false,
+                        isEmergencyStopped = !transport.isMock,
                         isProtocolReady = transport.isMock,
                         isBuzzerSupported = transport.isMock,
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
+                        batterySocVoltageMv = null,
                         isDistanceSensorSupported = false,
                         isObstacleSafetySupported = false,
                         obstacleDistanceCm = null,
@@ -218,6 +227,7 @@ class RobocarViewModel(
                         isBuzzerSupported = false,
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
+                        batterySocVoltageMv = null,
                         isDistanceSensorSupported = false,
                         isObstacleSafetySupported = false,
                         obstacleDistanceCm = null,
@@ -254,6 +264,7 @@ class RobocarViewModel(
                         isBuzzerSupported = false,
                         isBatteryVoltageSupported = false,
                         batteryVoltageMv = null,
+                        batterySocVoltageMv = null,
                         isDistanceSensorSupported = false,
                         isObstacleSafetySupported = false,
                         obstacleDistanceCm = null,
@@ -279,6 +290,14 @@ class RobocarViewModel(
                         else if (!transport.isMock) "The session is disarmed and movement is not restored automatically." else null
                     ).joinToString(" · ")
                 )
+                val peerStreamClosed = event.reason?.let {
+                    it.contains("RFCOMM read failed", ignoreCase = true) ||
+                        it.contains("Remote HC-05 closed the RFCOMM stream", ignoreCase = true)
+                } == true
+                if (!transport.isMock && peerStreamClosed) {
+                    val address = _uiState.value.settings.selectedDeviceAddress
+                    if (address != null) scheduleBoundedReconnect(address)
+                }
             }
         }
     }
@@ -311,9 +330,11 @@ class RobocarViewModel(
                         _uiState.update {
                             it.copy(
                                 isProtocolReady = true,
+                                isEmergencyStopped = false,
                                 isBuzzerSupported = message.capabilities.contains("buzzer"),
                                 isBatteryVoltageSupported = message.capabilities.contains("voltage"),
                                 batteryVoltageMv = null,
+                        batterySocVoltageMv = null,
                                 isDistanceSensorSupported = message.capabilities.contains("distance"),
                                 isObstacleSafetySupported = message.capabilities.contains("safety"),
                                 obstacleDistanceCm = null,
@@ -367,7 +388,12 @@ class RobocarViewModel(
                 }
                 is InboundMessage.Voltage -> {
                     if (_uiState.value.isBatteryVoltageSupported) {
-                        _uiState.update { it.copy(batteryVoltageMv = message.millivolts) }
+                        _uiState.update {
+                            it.copy(
+                                batteryVoltageMv = message.millivolts,
+                                batterySocVoltageMv = message.filteredMillivolts
+                            )
+                        }
                     } else {
                         appendLog(
                             LogCategory.PROTOCOL,
@@ -423,6 +449,7 @@ class RobocarViewModel(
                         _uiState.update {
                             it.copy(
                                 batteryVoltageMv = null,
+                        batterySocVoltageMv = null,
                                 obstacleDistanceCm = null,
                                 isObstacleDetected = false
                             )
@@ -794,8 +821,63 @@ class RobocarViewModel(
         }
     }
 
+    private fun scheduleBoundedReconnect(deviceAddress: String) {
+        if (transport.isMock || autoReconnectJob?.isActive == true) return
+
+        autoReconnectJob = viewModelScope.launch {
+            val backoffMs = listOf(1_000L, 2_000L, 4_000L)
+            for ((attemptIndex, waitMs) in backoffMs.withIndex()) {
+                delay(waitMs)
+                val beforeAttempt = _uiState.value
+                if (beforeAttempt.settings.selectedDeviceAddress != deviceAddress ||
+                    beforeAttempt.connectionState !in setOf(ConnectionState.ERROR, ConnectionState.DISCONNECTED)
+                ) return@launch
+
+                appendLog(
+                    LogCategory.LINK,
+                    "HC-05 reconnect attempt ${attemptIndex + 1}/${backoffMs.size}",
+                    "Reopening RFCOMM after peer closed the stream. Drive remains zero; a new HELLO/READY handshake is required."
+                )
+                connect(deviceAddress)
+
+                val settled = withTimeoutOrNull(16_000L) {
+                    uiState.first {
+                        it.connectionState == ConnectionState.CONNECTED ||
+                            it.connectionState == ConnectionState.ERROR ||
+                            it.connectionState == ConnectionState.DISCONNECTED
+                    }
+                }
+                if (settled?.connectionState == ConnectionState.CONNECTED) {
+                    val ready = withTimeoutOrNull(4_000L) {
+                        uiState.first {
+                            it.isProtocolReady || it.connectionState != ConnectionState.CONNECTED
+                        }
+                    }
+                    if (ready?.isProtocolReady == true) {
+                        appendLog(
+                            LogCategory.LINK,
+                            "HC-05 link restored",
+                            "ROBOCAR v2 handshake completed. Motor targets were reset to zero; drive requires a new operator command."
+                        )
+                        return@launch
+                    }
+                    if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
+                        transport.disconnect("P6 READY timeout after automatic reconnect")
+                    }
+                }
+            }
+            appendLog(
+                LogCategory.ERROR,
+                "Automatic reconnect stopped",
+                "Three bounded attempts failed. Check HC-05 power, UART wiring and common GND, then reconnect manually."
+            )
+        }
+    }
+
     fun disconnect() {
         if (disconnectJob?.isActive == true) return
+        autoReconnectJob?.cancel()
+        autoReconnectJob = null
         disconnectJob = viewModelScope.launch {
             heartbeatJob?.cancel()
             negotiationTimeoutJob?.cancel()
@@ -896,16 +978,21 @@ class RobocarViewModel(
 
     private fun startV2Heartbeat() {
         heartbeatJob?.cancel()
+        batteryPollJob?.cancel()
+        distancePollJob?.cancel()
         lastV2ResponseAtMs = System.currentTimeMillis()
         heartbeatJob = viewModelScope.launch {
+            var lastPingAtMs = 0L
             while (_uiState.value.connectionState == ConnectionState.CONNECTED &&
                 _uiState.value.isProtocolReady
             ) {
-                delay(350L)
+                delay(80L)
                 if (_uiState.value.connectionState != ConnectionState.CONNECTED ||
                     !_uiState.value.isProtocolReady
                 ) break
-                if (System.currentTimeMillis() - lastV2ResponseAtMs > 1700L) {
+
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastV2ResponseAtMs > 1700L) {
                     _uiState.update { it.copy(isProtocolReady = false, isEmergencyStopped = true) }
                     driveGeneration += 1L
                     clearPendingDriveCommands()
@@ -919,36 +1006,61 @@ class RobocarViewModel(
                     appendLog(
                         LogCategory.SAFETY,
                         "P6 response timeout · drive locked",
-                        "A PONG/ACK was not received in time. App requested STOP and kept the Bluetooth socket open for diagnosis."
+                        "PONG/ACK timeout. The app sends STOP; no previous drive command is restored."
                     )
                     requestV2Stop("heartbeat response timeout", alert = true)
                     break
                 }
-                val nowMs = System.currentTimeMillis()
-                if (_uiState.value.isBatteryVoltageSupported &&
-                    nowMs - lastBatteryPollAtMs >= BATTERY_VOLTAGE_POLL_INTERVAL_MS
-                ) {
-                    lastBatteryPollAtMs = nowMs
+
+                // Heartbeat is the highest-priority periodic frame.
+                if (nowMs - lastPingAtMs >= V2_HEARTBEAT_INTERVAL_MS) {
+                    lastPingAtMs = nowMs
                     runCatching {
-                        writeV2Frame(requireProtocolReady = true, deferIfDrivePending = true) {
-                            v2Codec.encode(OutboundIntent.VoltageRequest)
+                        writeV2Frame(requireProtocolReady = true, expectedGeneration = connectionGeneration) {
+                            v2Codec.encode(OutboundIntent.Ping(nextSeq()))
                         }
                     }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
-                        .onFailure { err -> appendLog(LogCategory.ERROR, "Battery voltage request failed", err.message) }
+                        .onFailure { err -> appendLog(LogCategory.ERROR, "P6 heartbeat write failed", err.message) }
+                }
+
+                val pollNowMs = System.currentTimeMillis()
+                if (_uiState.value.isBatteryVoltageSupported &&
+                    pollNowMs - lastBatteryPollAtMs >= BATTERY_VOLTAGE_POLL_INTERVAL_MS &&
+                    batteryPollJob?.isActive != true
+                ) {
+                    lastBatteryPollAtMs = pollNowMs
+                    val generation = connectionGeneration
+                    batteryPollJob = viewModelScope.launch {
+                        runCatching {
+                            writeV2Frame(
+                                requireProtocolReady = true,
+                                expectedGeneration = generation,
+                                deferIfDrivePending = true
+                            ) { v2Codec.encode(OutboundIntent.VoltageRequest) }
+                        }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
+                            .onFailure { err -> appendLog(LogCategory.ERROR, "Battery voltage request failed", err.message) }
+                    }
                 }
                 if (_uiState.value.isDistanceSensorSupported &&
-                    nowMs - lastDistancePollAtMs >= DISTANCE_POLL_INTERVAL_MS
+                    pollNowMs - lastDistancePollAtMs >= DISTANCE_POLL_INTERVAL_MS &&
+                    distancePollJob?.isActive != true
                 ) {
-                    lastDistancePollAtMs = nowMs
-                    runCatching {
-                        writeV2Frame(requireProtocolReady = true, deferIfDrivePending = true) {
-                            v2Codec.encode(OutboundIntent.DistanceRequest)
-                        }
-                    }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
-                        .onFailure { err -> appendLog(LogCategory.ERROR, "Distance sensor request failed", err.message) }
+                    lastDistancePollAtMs = pollNowMs
+                    val generation = connectionGeneration
+                    distancePollJob = viewModelScope.launch {
+                        runCatching {
+                            writeV2Frame(
+                                requireProtocolReady = true,
+                                expectedGeneration = generation,
+                                deferIfDrivePending = true
+                            ) { v2Codec.encode(OutboundIntent.DistanceRequest) }
+                        }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
+                            .onFailure { err -> appendLog(LogCategory.ERROR, "Distance sensor request failed", err.message) }
+                    }
                 }
-                sendV2SequencedFrame(deferIfDrivePending = true) { seq -> OutboundIntent.Ping(seq) }
             }
+            batteryPollJob?.cancel()
+            distancePollJob?.cancel()
         }
     }
 
