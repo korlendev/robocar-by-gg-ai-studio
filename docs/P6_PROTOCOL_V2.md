@@ -4,7 +4,7 @@
 
 P6 is the active app-to-firmware protocol.
 
-- Android app: **ROBOCAR Controller v0.8.2**.
+- Android app: **ROBOCAR Controller v0.8.6**.
 - Live firmware protocol: **ROBOCAR Protocol v2 only**.
 - The Android app no longer offers Legacy RC Man mode and does not send the legacy one-byte movement alphabet.
 - Firmware source: `firmware/p6/robocar_p6/robocar_p6.ino`.
@@ -61,13 +61,15 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
    will not silently resume the previous command.
 
 The Android implementation sends PING approximately every 350 ms after READY,
-requests battery voltage every second, and requests ultrasonic distance on the
-heartbeat cycle when the firmware advertises the distance capability. A single conflated writer keeps only the newest pending
+requests battery voltage every 2.5 seconds, and requests ultrasonic distance
+every 700 ms when the firmware advertises the distance capability. A single conflated writer keeps only the newest pending
 throttle/steering mix. Live drive input is prioritized over routine PING and
 battery telemetry writes, while rapid UI samples replace stale pending commands. The shared writer keeps a 100 ms minimum
 quiet interval between all host frames, preserving a conservative half-duplex
 margin for the 9600-baud SoftwareSerial reply. The transport rejects anything other than one printable-ASCII
-P6 line and writes US-ASCII bytes only.
+P6 line and writes US-ASCII bytes only. The receive loop reads bounded raw bytes,
+drops any non-ASCII or overlong line without passing replacement characters
+to the protocol decoder, and reports the invalid byte for diagnosis.
 
 Each command carries the connection generation it was created in. Reconnects,
 protocol faults, watchdog trips and STOP invalidate older pending drive samples.
