@@ -874,7 +874,7 @@ class RobocarViewModel(
             appendLog(
                 LogCategory.ERROR,
                 "Automatic reconnect stopped",
-                "Three bounded attempts failed. Check HC-05 power, UART wiring and common GND, then reconnect manually."
+                "Three bounded attempts failed. Check the HC-05 supply, UART wiring, logic level and common GND, then reconnect manually."
             )
         }
     }
@@ -1059,7 +1059,7 @@ class RobocarViewModel(
                             writeV2Frame(
                                 requireProtocolReady = true,
                                 expectedGeneration = generation,
-                                deferIfDrivePending = true
+                                deferIfDrivePending = false
                             ) { v2Codec.encode(OutboundIntent.DistanceRequest) }
                         }.onSuccess { frame -> if (frame != null) recordV2FrameSent() }
                             .onFailure { err -> appendLog(LogCategory.ERROR, "Distance sensor request failed", err.message) }
