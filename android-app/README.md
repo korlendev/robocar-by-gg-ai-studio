@@ -22,7 +22,7 @@ Current version: **0.8.2**.
 - P6 sketch: `firmware/p6/robocar_p6/robocar_p6.ino`.
 - HC-SR04: VCC → 5V, TRIG → D12, ECHO → D2, GND → GND. The firmware samples it non-blockingly.
 - Active buzzer module supported by this build: SIG/IN → D11, VCC/+ → regulated 5V, GND/− → common GND. This applies only to a 3-pin module with a documented logic input and onboard driver. Active-LOW modules require `ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL LOW` after confirming their datasheet. Modules marked S/NC/− and bare 2-wire sounders are not covered by this wiring; do not connect them directly to D11.
-- D11 now uses steady logic ON/OFF for the active buzzer's internal oscillator; Timer2/PWM is not used. See `docs/P6_HARDWARE_WIRING.md` and its SVG diagram.
+- D11 now uses steady logic ON/OFF for the active buzzer's internal oscillator; Timer2/PWM is not used. See `docs/P6_HARDWARE_WIRING.md` and [`docs/P6_HARDWARE_WIRING.svg`](../docs/P6_HARDWARE_WIRING.svg).
 - Full wire specification: `docs/P6_PROTOCOL_V2.md`.
 - Legacy RC Man is not supported by this app. The old firmware file is not overwritten by the P6 sketch and should only be retained as an archive/reference.
 
