@@ -83,6 +83,10 @@ class RobocarV2ProtocolTest {
         assertEquals(InboundMessage.Pong(43), codec.decodeLine("rb2,pong,43"))
         assertEquals(InboundMessage.Voltage(8400), codec.decodeLine("rb2,voltage,8400"))
         assertEquals(
+            InboundMessage.Voltage(8120, 7980),
+            codec.decodeLine("rb2,voltage,8120,7980")
+        )
+        assertEquals(
             InboundMessage.Distance(125, false),
             codec.decodeLine("rb2,distance,125,0")
         )
