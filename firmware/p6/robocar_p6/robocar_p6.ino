@@ -33,7 +33,7 @@ const uint8_t BATTERY_SENSE_PIN = A0;
 const uint16_t BATTERY_DIVIDER_TOP_OHMS = 4950;
 const uint16_t BATTERY_DIVIDER_BOTTOM_OHMS = 4970;
 const uint16_t BATTERY_ADC_REFERENCE_MV = 5000;
-const uint8_t BUZZER_PIN = 11; // D11 logic output to active buzzer module SIG/IN
+const uint8_t BUZZER_PIN = 11; // D11 logic output to the active buzzer module I/O pin
 
 const uint32_t WATCHDOG_TIMEOUT_MS = 850;
 const uint8_t ULTRASONIC_TRIG_PIN = 12;
