@@ -61,8 +61,8 @@ increase modulo 16-bit wrap. Duplicate or stale sequences are rejected.
    will not silently resume the previous command.
 
 The Android implementation sends PING approximately every 350 ms after READY,
-requests battery voltage every 2.5 seconds, and requests ultrasonic distance
-every 700 ms when the firmware advertises the distance capability. A single conflated writer keeps only the newest pending
+requests battery voltage every 5 seconds, and requests ultrasonic distance
+every 1000 ms when the firmware advertises the distance capability. A single conflated writer keeps only the newest pending
 throttle/steering mix. Live drive input is prioritized over routine PING and
 battery telemetry writes, while rapid UI samples replace stale pending commands. The shared writer keeps a 100 ms minimum
 quiet interval between all host frames, preserving a conservative half-duplex
@@ -77,8 +77,7 @@ The writer re-checks the generation after waiting for the half-duplex quiet
 interval, immediately before transmitting.
 
 If ACK/PONG traffic is absent for 1700 ms, the app locks drive input, discards
-pending motion and requests `rb2,stop,alert`. Protocol errors also lock drive
-input and request STOP without automatically closing the socket. The firmware
+pending motion and requests `rb2,stop,alert`. Malformed protocol/session errors lock drive input and request STOP without automatically closing the socket. A firmware `INVALID_CHARACTER_0xNN` report is treated as a recoverable UART-corruption warning: the app latches drive STOP, sends STOP, keeps PING active and requires the operator to release the STOP latch manually after checking the physical link. This avoids turning one noisy byte into a needless session teardown. The firmware
 watchdog remains an independent fallback.
 
 ## Battery voltage telemetry
