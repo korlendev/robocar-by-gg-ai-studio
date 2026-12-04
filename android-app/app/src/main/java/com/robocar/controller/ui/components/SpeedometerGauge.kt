@@ -525,7 +525,6 @@ fun SpeedometerGauge(
             }
         }
     }
-}
 
 
 @Composable
