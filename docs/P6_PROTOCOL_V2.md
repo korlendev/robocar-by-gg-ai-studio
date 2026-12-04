@@ -158,9 +158,12 @@ and the proximity cadence described above.
 The firmware enables this capability with
 `ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1` and advertises `buzzer` in READY,
 which makes the existing app horn control available after a fresh Bluetooth
-handshake. The default logic polarity is active-HIGH through
-`ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL HIGH`; change it to LOW only when the
-exact module datasheet confirms an active-LOW input.
+handshake. The current build uses active-LOW through
+`ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL LOW`: D11 LOW turns the buzzer on and
+D11 HIGH turns it off. This polarity was selected after the reported
+hardware behavior (silent while the app's ON command is held, sounding again
+after its OFF command), which is the inverse of the previous active-HIGH
+configuration. Verify against the module's own specification before changing it.
 
 **Wiring supported by this default build:** a 3-pin active buzzer module
 explicitly labelled `I/O`, `VCC/+`, and `GND/-`, with an onboard input
