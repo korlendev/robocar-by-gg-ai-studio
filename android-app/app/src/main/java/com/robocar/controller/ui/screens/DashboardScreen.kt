@@ -102,7 +102,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1.05f),
+                        .weight(1.12f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RoadSimulationCard(
@@ -111,7 +111,7 @@ fun DashboardScreen(
                         isEmergencyStopped = state.isEmergencyStopped,
                         isVi = isVi,
                         modifier = Modifier
-                            .weight(1.12f)
+                            .weight(1.22f)
                             .fillMaxHeight()
                     )
 
@@ -170,7 +170,7 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(0.95f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ThrottleDeck(
@@ -204,7 +204,7 @@ fun DashboardScreen(
                 }
             }
         } else if (maxWidth >= 420.dp && maxWidth >= maxHeight * 1.1f) {
-            // Compact landscape cockpit: controls use the full height while telemetry stays in one readable column.
+            // Compact landscape cockpit: battery and distance are embedded in the speedometer readout.
             Row(
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
