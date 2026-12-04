@@ -21,6 +21,7 @@ import com.robocar.controller.domain.model.SpeedProfile
 import com.robocar.controller.protocol.InboundMessage
 import com.robocar.controller.protocol.RobocarV2ProtocolCodec
 import com.robocar.controller.protocol.OutboundIntent
+import com.robocar.controller.protocol.P6ProtocolErrorPolicy
 import com.robocar.controller.protocol.ProtocolCodec
 import com.robocar.controller.protocol.SharedDraftProtocolCodec
 import kotlinx.coroutines.CompletableDeferred
