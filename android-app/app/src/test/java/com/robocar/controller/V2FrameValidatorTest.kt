@@ -17,6 +17,8 @@ class V2FrameValidatorTest {
         assertFalse(V2FrameValidator.isValid("rb2,cmd,1,100,100\r\n"))
         assertFalse(V2FrameValidator.isValid("rb2,cmd,1,100,100\t\n"))
         assertFalse(V2FrameValidator.isValid("rb2,cmd,1,100,é\n"))
+        assertFalse(V2FrameValidator.isValid("rb2,cmd,1,100,\u00C4\n"))
+        assertFalse(V2FrameValidator.isValid("rb2,cmd,1,100,\u0110\n"))
         assertFalse(V2FrameValidator.isValid("rb2,stop\nrb2,stop\n"))
         assertFalse(V2FrameValidator.isValid("rb2,stop"))
         assertFalse(V2FrameValidator.isValid("\n"))
