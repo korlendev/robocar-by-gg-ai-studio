@@ -344,7 +344,7 @@ fun SpeedometerGauge(
                 Row(
                     modifier = Modifier
                         .height(IntrinsicSize.Min)
-                        .widthIn(min = 96.dp),
+                        .widthIn(min = 64.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -354,7 +354,7 @@ fun SpeedometerGauge(
                             .background(BorderSlate)
                     )
                     Column(
-                        modifier = Modifier.padding(start = 8.dp),
+                        modifier = Modifier.padding(start = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
