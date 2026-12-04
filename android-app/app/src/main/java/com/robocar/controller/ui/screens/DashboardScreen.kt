@@ -128,32 +128,16 @@ fun DashboardScreen(
                             isEmergencyStopped = state.isEmergencyStopped,
                             isVi = isVi,
                             isMockMode = state.isMockMode,
+                            batteryVoltageMv = state.batteryVoltageMv,
+                            isBatteryVoltageSupported = state.isBatteryVoltageSupported,
+                            obstacleDistanceCm = state.obstacleDistanceCm,
+                            isDistanceSensorSupported = state.isDistanceSensorSupported,
+                            isObstacleDetected = state.isObstacleDetected,
+                            obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                         )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            BatteryVoltageIndicator(
-                                isVi = isVi,
-                                isMockMode = state.isMockMode,
-                                isSupported = state.isBatteryVoltageSupported,
-                                millivolts = state.batteryVoltageMv,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DistanceSensorIndicator(
-                                isVi = isVi,
-                                isMockMode = state.isMockMode,
-                                isSupported = state.isDistanceSensorSupported,
-                                centimeters = state.obstacleDistanceCm,
-                                obstacleDetected = state.isObstacleDetected,
-                                obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
 
                         Row(
                             modifier = Modifier
@@ -230,13 +214,13 @@ fun DashboardScreen(
                     isVi = isVi,
                     onThrottleChange = onThrottleChange,
                     modifier = Modifier
-                        .weight(2.8f)
+                        .weight(2.7f)
                         .fillMaxHeight()
                 )
 
                 Column(
                     modifier = Modifier
-                        .weight(4.4f)
+                        .weight(4.8f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -247,7 +231,7 @@ fun DashboardScreen(
                         isVi = isVi,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1.12f)
+                            .weight(1.62f)
                     )
                     SpeedometerGauge(
                         command = state.command,
@@ -256,25 +240,15 @@ fun DashboardScreen(
                         isEmergencyStopped = state.isEmergencyStopped,
                         isVi = isVi,
                         isMockMode = state.isMockMode,
+                        batteryVoltageMv = state.batteryVoltageMv,
+                        isBatteryVoltageSupported = state.isBatteryVoltageSupported,
+                        obstacleDistanceCm = state.obstacleDistanceCm,
+                        isDistanceSensorSupported = state.isDistanceSensorSupported,
+                        isObstacleDetected = state.isObstacleDetected,
+                        obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1.08f)
-                    )
-                    BatteryVoltageIndicator(
-                        isVi = isVi,
-                        isMockMode = state.isMockMode,
-                        isSupported = state.isBatteryVoltageSupported,
-                        millivolts = state.batteryVoltageMv,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    DistanceSensorIndicator(
-                        isVi = isVi,
-                        isMockMode = state.isMockMode,
-                        isSupported = state.isDistanceSensorSupported,
-                        centimeters = state.obstacleDistanceCm,
-                        obstacleDetected = state.isObstacleDetected,
-                        obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
-                        modifier = Modifier.fillMaxWidth()
+                            .weight(1.15f)
                     )
                     Row(
                         modifier = Modifier
@@ -305,7 +279,7 @@ fun DashboardScreen(
 
                 Row(
                     modifier = Modifier
-                        .weight(3.8f)
+                        .weight(3.6f)
                         .fillMaxHeight(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -345,7 +319,7 @@ fun DashboardScreen(
                     isVi = isVi,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .height(245.dp)
                 )
                 SpeedometerGauge(
                     command = state.command,
@@ -354,31 +328,16 @@ fun DashboardScreen(
                     isEmergencyStopped = state.isEmergencyStopped,
                     isVi = isVi,
                     isMockMode = state.isMockMode,
+                    batteryVoltageMv = state.batteryVoltageMv,
+                    isBatteryVoltageSupported = state.isBatteryVoltageSupported,
+                    obstacleDistanceCm = state.obstacleDistanceCm,
+                    isDistanceSensorSupported = state.isDistanceSensorSupported,
+                    isObstacleDetected = state.isObstacleDetected,
+                    obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(128.dp)
+                        .height(150.dp)
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BatteryVoltageIndicator(
-                        isVi = isVi,
-                        isMockMode = state.isMockMode,
-                        isSupported = state.isBatteryVoltageSupported,
-                        millivolts = state.batteryVoltageMv,
-                        modifier = Modifier.weight(1f)
-                    )
-                    DistanceSensorIndicator(
-                        isVi = isVi,
-                        isMockMode = state.isMockMode,
-                        isSupported = state.isDistanceSensorSupported,
-                        centimeters = state.obstacleDistanceCm,
-                        obstacleDetected = state.isObstacleDetected,
-                        obstacleSafetyEnabled = state.settings.obstacleSafetyEnabled,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
