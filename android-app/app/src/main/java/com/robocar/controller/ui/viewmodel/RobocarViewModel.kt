@@ -850,11 +850,21 @@ class RobocarViewModel(
                 )
                 connect(deviceAddress)
 
-                val settled = withTimeoutOrNull(16_000L) {
+                // Wait until this retry actually leaves the old ERROR/DISCONNECTED
+                // state; otherwise StateFlow could immediately return the stale error.
+                val attemptStarted = withTimeoutOrNull(5_000L) {
                     uiState.first {
-                        it.connectionState == ConnectionState.CONNECTED ||
-                            it.connectionState == ConnectionState.ERROR ||
-                            it.connectionState == ConnectionState.DISCONNECTED
+                        it.connectionState == ConnectionState.CONNECTING ||
+                            it.connectionState == ConnectionState.CONNECTED
+                    }
+                }
+                if (attemptStarted == null) continue
+
+                val settled = if (attemptStarted.connectionState == ConnectionState.CONNECTED) {
+                    attemptStarted
+                } else {
+                    withTimeoutOrNull(16_000L) {
+                        uiState.first { it.connectionState != ConnectionState.CONNECTING }
                     }
                 }
                 if (settled?.connectionState == ConnectionState.CONNECTED) {
