@@ -432,21 +432,28 @@ class RobocarViewModel(
                     }
                 }
                 is InboundMessage.Error -> {
+                    val isSerialCorruption = P6ProtocolErrorPolicy.isRecoverableSerialCorruption(message.code)
+                    // A single corrupt UART frame is not proof that the P6 session is dead.
+                    // Latch the controls and send STOP, but keep PING alive so the link can
+                    // recover and the operator can inspect whether corruption repeats.
                     _uiState.update {
                         it.copy(
-                            isProtocolReady = false,
+                            isProtocolReady = if (isSerialCorruption) it.isProtocolReady else false,
                             isEmergencyStopped = true,
+                            activeDirection = DpadDirection.IDLE,
+                            driveVector = DriveVector(0f, 0f),
+                            command = DifferentialCommand(0, 0),
                             diagnostics = it.diagnostics.copy(
                                 protocolErrors = it.diagnostics.protocolErrors + 1,
-                                watchdogState = "PROTOCOL FAULT",
-                                firmwareLabel = "ROBOCAR v2 · fault"
+                                watchdogState = if (isSerialCorruption) "UART NOISE · STOP LATCHED" else "PROTOCOL FAULT",
+                                firmwareLabel = if (isSerialCorruption) "ROBOCAR v2 · UART warning" else "ROBOCAR v2 · fault"
                             )
                         )
                     }
-                    heartbeatJob?.cancel()
                     driveGeneration += 1L
                     clearPendingDriveCommands()
                     hornPulseJob?.cancel()
+                    if (!isSerialCorruption) heartbeatJob?.cancel()
                     val driveAgeMs = if (lastP6DriveSentAtMs > 0L) {
                         (System.currentTimeMillis() - lastP6DriveSentAtMs).coerceAtLeast(0L)
                     } else {
@@ -457,15 +464,17 @@ class RobocarViewModel(
                     } else {
                         "No live drive frame has been recorded in this connection yet."
                     }
-                    val byteDiagnostic = if (message.code.startsWith("INVALID_CHARACTER_0x")) {
-                        " The app rejects non-ASCII outbound frames before writing and sends US-ASCII only. A byte such as 0xC4 is not a valid app protocol character; if repeated, inspect HC-05 UART signal level/wiring, shared ground, baud configuration, supply stability, and ensure only one controller is connected."
+                    val byteDiagnostic = if (isSerialCorruption) {
+                        "The app validates printable ASCII and writes US-ASCII only. 0xC4 is not a valid P6 byte; inspect HC-05 UART wiring/logic levels, common GND, 9600 baud, power stability and ensure only one controller is connected."
                     } else {
-                        " Android validates outbound P6 frames as printable ASCII and writes US-ASCII."
+                        "Android validates outbound P6 frames as printable ASCII and writes US-ASCII."
                     }
                     appendLog(
                         LogCategory.ERROR,
-                        "P6 firmware rejected a frame: ${message.code}",
-                        "Received: ${line.trim()}. $driveContext$byteDiagnostic App locked drive commands and requested STOP."
+                        if (isSerialCorruption) "UART byte corruption · drive STOP latched" else "P6 firmware rejected a frame: ${message.code}",
+                        "Received: ${line.trim()}. $driveContext $byteDiagnostic " +
+                            if (isSerialCorruption) "Heartbeat remains active; clear the STOP latch manually after checking the link."
+                            else "App locked drive commands and requested STOP."
                     )
                     requestV2Stop("protocol error ${message.code}")
                 }
