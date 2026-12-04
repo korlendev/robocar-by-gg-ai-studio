@@ -115,7 +115,7 @@ fun RobocarTopBar(
                         border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.35f))
                     ) {
                         Text(
-                            text = "v0.8.8",
+                            text = "v0.8.9",
                             fontFamily = FontFamily.Monospace,
                             fontSize = if (isCompactWidth) 8.sp else 9.sp,
                             fontWeight = FontWeight.Bold,
