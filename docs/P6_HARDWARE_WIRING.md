@@ -1,6 +1,6 @@
 # ROBOCAR P6 — sơ đồ đấu dây HC-SR04 và còi active 3 chân
 
-Tài liệu này bám theo pin map của firmware P6 hiện tại trên Arduino UNO. Còi của người dùng có ba chân ghi **5V, GND, I/O**; trong firmware, I/O được điều khiển từ D11 ở mức HIGH/LOW (active-HIGH mặc định).
+Tài liệu này bám theo pin map của firmware P6 hiện tại trên Arduino UNO. Còi của người dùng có ba chân ghi **5V, GND, I/O**; theo triệu chứng thực tế đang được cấu hình active-LOW: I/O LOW = còi bật, I/O HIGH = còi tắt.
 
 ## 1. HC-SR04
 
@@ -21,9 +21,9 @@ UNO là logic 5V, phù hợp với HC-SR04 loại 5V thông dụng. Không dùng
 | GND | GND chung | GND UNO hoặc GND L298N đều được nếu đã thông mass với nhau |
 | I/O | Arduino D11 | Tín hiệu điều khiển còi |
 
-Firmware hiện tại đặt `ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1` và `ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL HIGH`: D11 HIGH = bật còi, D11 LOW = tắt còi. App gửi xung còi thủ công 220 ms; cảnh báo khoảng cách theo nhịp chỉ phát khi chế độ tự động an toàn vật cản được bật.
+Firmware hiện tại đặt `ROBOCAR_ACTIVE_BUZZER_MODULE_ENABLED 1` và `ROBOCAR_ACTIVE_BUZZER_ACTIVE_LEVEL LOW`: D11 LOW = bật còi, D11 HIGH = tắt còi. Cực tính active-LOW được chọn vì triệu chứng người dùng báo cáo cho thấy D11 HIGH làm còi im và LOW làm còi kêu. App gửi lệnh bật 220 ms rồi lệnh tắt. Cảnh báo khoảng cách theo nhịp chỉ phát khi chế độ tự động an toàn vật cản được bật.
 
-**Lưu ý về chân I/O:** cách nối trên dành cho module active có mạch dao động/driver tích hợp và đầu I/O nhận logic 5V. Nếu tài liệu của module ghi I/O active-LOW, cần đổi cấu hình firmware và build lại trước khi dùng. Không nối I/O vào chân 5V cố định; I/O phải đi về D11.
+**Lưu ý về chân I/O:** cách nối trên dành cho module active có mạch dao động/driver tích hợp và đầu I/O nhận logic 5V. Cấu hình hiện tại là active-LOW: D11 được giữ HIGH khi tắt và kéo LOW khi bật. Không nối I/O cố định vào 5V hoặc GND; I/O phải đi về D11. Nếu còi vẫn phát tiếng trong giai đoạn reset/bootloader trước khi chương trình chạy, hãy nhờ người có kinh nghiệm kiểm tra xem module có cần điện trở kéo lên 10kΩ từ I/O lên 5V để giữ trạng thái tắt lúc D11 còn high-impedance hay không.
 
 ## 3. Lấy 5V ở Arduino hay L298N? GND có thể lấy ở đâu?
 
