@@ -219,6 +219,8 @@ class RobocarViewModel(
                 v2FrameWritePacer.reset()
                 clearPendingDriveCommands()
                 heartbeatJob?.cancel()
+                batteryPollJob?.cancel()
+                distancePollJob?.cancel()
                 hornPulseJob?.cancel()
                 negotiationTimeoutJob?.cancel()
                 _uiState.update {
@@ -251,6 +253,8 @@ class RobocarViewModel(
                 motorTestJob?.cancel()
                 hornPulseJob?.cancel()
                 heartbeatJob?.cancel()
+                batteryPollJob?.cancel()
+                distancePollJob?.cancel()
                 negotiationTimeoutJob?.cancel()
                 _uiState.update {
                     it.copy(
@@ -260,6 +264,7 @@ class RobocarViewModel(
                         driveVector = DriveVector(0f, 0f),
                         command = DifferentialCommand(0, 0),
                         activeMotorTest = null,
+                        isEmergencyStopped = true,
                         isProtocolReady = false,
                         isBuzzerSupported = false,
                         isBatteryVoltageSupported = false,
@@ -286,7 +291,7 @@ class RobocarViewModel(
                     },
                     listOfNotNull(
                         event.reason,
-                        if (socketFailure) "Drive remains stopped. Reconnect manually after checking the HC-05 link; no automatic motion restore is attempted."
+                        if (socketFailure) "Drive remains stopped. If the peer closed the RFCOMM stream, the app makes up to three bounded reconnect attempts; no previous motion is restored."
                         else if (!transport.isMock) "The session is disarmed and movement is not restored automatically." else null
                     ).joinToString(" · ")
                 )
@@ -880,6 +885,8 @@ class RobocarViewModel(
         autoReconnectJob = null
         disconnectJob = viewModelScope.launch {
             heartbeatJob?.cancel()
+            batteryPollJob?.cancel()
+            distancePollJob?.cancel()
             negotiationTimeoutJob?.cancel()
             latchEmergencyStopState()
             val generation = connectionGeneration
