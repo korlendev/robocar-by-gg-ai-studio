@@ -32,9 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
 import java.io.IOException
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.util.UUID
 
@@ -51,6 +49,7 @@ class AndroidClassicBluetoothTransport(
         // Well-known Bluetooth Serial Port Profile (SPP) UUID
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val CONNECTION_TIMEOUT_MS = 15_000L
+        private const val MAX_INBOUND_LINE_LENGTH = 79
     }
 
     override val transportName: String = "Android Bluetooth Classic (RFCOMM/SPP)"
@@ -173,7 +172,6 @@ class AndroidClassicBluetoothTransport(
                     _connectionState.value = ConnectionState.ERROR
                     _connectedDevice.value = null
                     val message = "RFCOMM connection timed out after ${CONNECTION_TIMEOUT_MS / 1000} seconds."
-                    _events.emit(TransportEvent.Error(message))
                     _events.emit(
                         TransportEvent.StateChanged(ConnectionState.ERROR, info, message)
                     )
@@ -235,7 +233,6 @@ class AndroidClassicBluetoothTransport(
                         _connectionState.value = ConnectionState.ERROR
                         _connectedDevice.value = null
                         val message = error.message ?: "RFCOMM connect failed"
-                        _events.emit(TransportEvent.Error(message))
                         _events.emit(
                             TransportEvent.StateChanged(ConnectionState.ERROR, info, message)
                         )
@@ -258,18 +255,55 @@ class AndroidClassicBluetoothTransport(
     private fun startReaderLoop(activeSocket: BluetoothSocket, info: BluetoothDeviceInfo) {
         readerJob?.cancel()
         readerJob = scope.launch {
+            // Read bytes directly instead of InputStreamReader's replacement
+            // behavior: P6 protocol frames are printable ASCII only.
+            val lineBuffer = ByteArray(MAX_INBOUND_LINE_LENGTH)
+            var lineLength = 0
+            var droppingLine = false
+            var firstInvalidByte = -1
+
             try {
-                val reader = BufferedReader(
-                    InputStreamReader(activeSocket.inputStream, Charsets.US_ASCII)
-                )
-                while (isActive && activeSocket.isConnected) {
-                    val line = reader.readLine() ?: break
-                    _events.emit(TransportEvent.LineReceived("$line\n"))
+                val input = activeSocket.inputStream
+                while (isActive) {
+                    val next = input.read()
+                    if (next < 0) break
+
+                    when (next) {
+                        '\r'.code -> Unit
+                        '\n'.code -> {
+                            if (droppingLine) {
+                                val reason = if (firstInvalidByte >= 0) {
+                                    "Discarded non-ASCII RFCOMM frame (first invalid byte 0x${firstInvalidByte.toString(16).uppercase().padStart(2, '0')})."
+                                } else {
+                                    "Discarded overlong RFCOMM frame (maximum $MAX_INBOUND_LINE_LENGTH ASCII bytes)."
+                                }
+                                _events.emit(TransportEvent.Error(reason))
+                            } else if (lineLength > 0) {
+                                val line = String(lineBuffer, 0, lineLength, Charsets.US_ASCII)
+                                _events.emit(TransportEvent.LineReceived("$line\\n"))
+                            }
+                            lineLength = 0
+                            droppingLine = false
+                            firstInvalidByte = -1
+                        }
+                        else -> {
+                            if (droppingLine) continue
+                            if (next !in 0x20..0x7E) {
+                                droppingLine = true
+                                firstInvalidByte = next
+                            } else if (lineLength >= lineBuffer.size) {
+                                droppingLine = true
+                                firstInvalidByte = -1
+                            } else {
+                                lineBuffer[lineLength++] = next.toByte()
+                            }
+                        }
+                    }
                 }
             } catch (e: IOException) {
                 if (isActive) {
                     _events.emit(
-                        TransportEvent.Error(e.message ?: "RFCOMM read stream interrupted")
+                        TransportEvent.Error("RFCOMM read failed: ${e.message ?: "stream interrupted"}")
                     )
                 }
             } finally {
@@ -287,7 +321,7 @@ class AndroidClassicBluetoothTransport(
                                 TransportEvent.StateChanged(
                                     ConnectionState.DISCONNECTED,
                                     info,
-                                    "RFCOMM link closed"
+                                    "RFCOMM peer closed the stream"
                                 )
                             )
                         }
